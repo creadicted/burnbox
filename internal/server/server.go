@@ -345,6 +345,10 @@ func (s *Server) placedJob() ([]string, gcode.Bounds, error) {
 }
 
 func (s *Server) frame(w http.ResponseWriter, r *http.Request) {
+	if err := s.requireHomed(); err != nil {
+		fail(w, 409, err)
+		return
+	}
 	_, b, err := s.placedJob()
 	if err != nil {
 		fail(w, 400, err)
@@ -356,6 +360,10 @@ func (s *Server) frame(w http.ResponseWriter, r *http.Request) {
 // zone traces a user-drawn rectangle with the frame settings so the operator
 // can see where on the material the work area is. Refused if it leaves the bed.
 func (s *Server) zone(w http.ResponseWriter, r *http.Request) {
+	if err := s.requireHomed(); err != nil {
+		fail(w, 409, err)
+		return
+	}
 	var z struct{ X, Y, W, H float64 }
 	if err := json.NewDecoder(r.Body).Decode(&z); err != nil {
 		fail(w, 400, err)
@@ -368,6 +376,17 @@ func (s *Server) zone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.run(w, "frame", "Zone", s.traceRect(z.X, z.Y, z.X+z.W, z.Y+z.H))
+}
+
+// requireHomed refuses moves in absolute bed coordinates until the laser has
+// been homed, otherwise they run relative to wherever the head happens to be.
+// Without homing enabled in the controller ($22) there is nothing to wait for.
+func (s *Server) requireHomed() error {
+	st := s.m.Snapshot()
+	if st.Connected && !st.Homed && st.Settings["$22"] == "1" {
+		return errors.New("home the laser first: the head position is unknown")
+	}
+	return nil
 }
 
 func (s *Server) traceRect(minX, minY, maxX, maxY float64) []string {
@@ -389,6 +408,10 @@ func (s *Server) traceRect(minX, minY, maxX, maxY float64) []string {
 }
 
 func (s *Server) start(w http.ResponseWriter, r *http.Request) {
+	if err := s.requireHomed(); err != nil {
+		fail(w, 409, err)
+		return
+	}
 	lines, _, err := s.placedJob()
 	if err != nil {
 		fail(w, 400, err)

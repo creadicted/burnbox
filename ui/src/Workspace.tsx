@@ -73,7 +73,9 @@ export function Workspace({ cfg, machine, onSettings, onCfg }: Props) {
   const jobRunning = running && prog?.kind === 'job'
   const paused = !!prog?.paused
   const alarm = machine.status.startsWith('Alarm')
-  const canRun = machine.connected && !running && !!job && !alarm
+  const needHome = machine.connected && !machine.homed && machine.settings?.$22 === '1'
+  const canMove = machine.connected && !running && !alarm && !needHome
+  const canRun = canMove && !!job
 
   return (
     <div className="app">
@@ -154,10 +156,15 @@ export function Workspace({ cfg, machine, onSettings, onCfg }: Props) {
                     Last job: {prog.error ? `stopped (${prog.error})` : 'finished'}
                   </p>
                 )}
+                {needHome && !running && (
+                  <p className="warn small">
+                    Head position unknown. <button className="small" onClick={() => act(api.home)}>Home first</button>
+                  </p>
+                )}
                 <div className="btns">
                   <button disabled={!canRun} onClick={() => act(api.frame)}>Frame</button>
                   {tool === 'zone' && zone ? (
-                    <button className="primary big" disabled={!machine.connected || running || alarm} onClick={() => act(() => api.zone(zone))}>Run zone</button>
+                    <button className="primary big" disabled={!canMove} onClick={() => act(() => api.zone(zone))}>Run zone</button>
                   ) : (
                     <button className="fire big" disabled={!canRun} onClick={() => setConfirmStart(true)}>Start</button>
                   )}

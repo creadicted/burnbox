@@ -63,6 +63,7 @@ export type MachineState = {
   version?: string
   settings?: Record<string, string>
   program?: Progress
+  homed: boolean
 }
 
 export type Layer = { op: 'cut' | 'engrave'; paths: Point[][] }
