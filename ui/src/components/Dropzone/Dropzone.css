@@ -1,0 +1,2 @@
+.bb-dropzone { display: grid; gap: 6px; text-align: left; padding: 18px; border: 1.5px dashed #3a3c46; background: transparent; border-radius: 12px; cursor: pointer; }
+.bb-dropzone:hover { border-color: #5a5d6b; }

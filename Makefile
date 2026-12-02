@@ -1,5 +1,5 @@
 # Build the web UI, then a single binary with the UI embedded.
-.PHONY: all ui build pi release dev test deploy redeploy url
+.PHONY: all ui build pi release dev storybook test deploy redeploy url
 
 all: build
 
@@ -24,6 +24,10 @@ pi: ui
 # Backend with the simulator on :8080 plus Vite with hot reload on :5173.
 dev:
 	go run . -sim & cd ui && npm run dev
+
+# Component library workshop on :6006 (no backend needed).
+storybook:
+	cd ui && npm run storybook
 
 test:
 	go test ./internal/...

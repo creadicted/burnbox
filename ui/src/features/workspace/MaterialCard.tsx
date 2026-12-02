@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { api, type Config, type ConfigResponse, type Op, type SpeedUnit } from './api'
-import { prefsOf, speedFromUnit, speedInput, speedToUnit } from './prefs'
+import { api, type Config, type ConfigResponse, type Op, type SpeedUnit } from '../../lib/api'
+import { prefsOf, speedFromUnit, speedInput, speedToUnit } from '../../lib/prefs'
+import { Button, Checkbox, Collapsible, Columns, Field, Input, Stack } from '../../components'
 
-type StepProps = { draft: Config; setDraft: (c: Config) => void }
+type FormProps = { draft: Config; setDraft: (c: Config) => void }
 
 export function MaterialCard({ cfg, disabled, onSaved }: { cfg: ConfigResponse; disabled: boolean; onSaved: (c: ConfigResponse) => void }) {
   const [draft, setDraft] = useState<Config>(cfg.config)
@@ -17,27 +18,27 @@ export function MaterialCard({ cfg, disabled, onSaved }: { cfg: ConfigResponse; 
     finally { setSaving(false) }
   }
   return (
-    <details className="card material">
-      <summary><b>Material</b> <span className="muted small">{cfg.preset.name}</span></summary>
-      <MaterialForm draft={draft} setDraft={setDraft} unit={prefsOf(cfg.config).speedUnit} />
-      {error && <p className="error small">{error}</p>}
-      <button className="primary" disabled={!dirty || saving || disabled} onClick={save}>{saving ? 'Saving…' : 'Save material'}</button>
-    </details>
+    <Collapsible className="material" title="Material" meta={cfg.preset.name}>
+      <Stack>
+        <MaterialForm draft={draft} setDraft={setDraft} unit={prefsOf(cfg.config).speedUnit} />
+        {error && <p className="error small">{error}</p>}
+        <Button variant="primary" disabled={!dirty || saving || disabled} onClick={save}>{saving ? 'Saving…' : 'Save material'}</Button>
+      </Stack>
+    </Collapsible>
   )
 }
 
-function MaterialForm({ draft, setDraft, unit }: StepProps & { unit: SpeedUnit }) {
+function MaterialForm({ draft, setDraft, unit }: FormProps & { unit: SpeedUnit }) {
   const p = draft.preset
   const setOp = (k: 'cut' | 'score' | 'engrave', op: Op) => setDraft({ ...draft, preset: { ...p, [k]: op } })
   return (
-    <div>
+    <Stack>
       <p className="hint">
         Starting values for 3 mm plywood on a 20 W diode. A 10 W laser needs lower speeds. Run a small test cut and adjust.
       </p>
-      <label>
-        Material name
-        <input value={p.name} onChange={(e) => setDraft({ ...draft, preset: { ...p, name: e.target.value } })} />
-      </label>
+      <Field label="Material name">
+        <Input value={p.name} onChange={(e) => setDraft({ ...draft, preset: { ...p, name: e.target.value } })} />
+      </Field>
       <table className="ops">
         <thead>
           <tr><th /><th>Power %</th><th>Speed {unit}</th><th>Passes</th></tr>
@@ -48,18 +49,14 @@ function MaterialForm({ draft, setDraft, unit }: StepProps & { unit: SpeedUnit }
           <OpRow label="Engrave image" sub="photos, PNG, JPG" unit={unit} op={p.engrave} set={(o) => setOp('engrave', o)} />
         </tbody>
       </table>
-      <div className="grid2">
-        <label className="check">
-          <input type="checkbox" checked={p.airAssist} onChange={(e) => setDraft({ ...draft, preset: { ...p, airAssist: e.target.checked } })} />
-          Air assist on during jobs (M8)
-        </label>
-        <label>
-          Frame laser power %
-          <input type="number" min={0} max={5} step={0.5} value={draft.frame.power}
+      <Columns>
+        <Checkbox checked={p.airAssist} onChange={(e) => setDraft({ ...draft, preset: { ...p, airAssist: e.target.checked } })} label="Air assist on during jobs (M8)" />
+        <Field label="Frame laser power %">
+          <Input type="number" min={0} max={5} step={0.5} value={draft.frame.power}
             onChange={(e) => setDraft({ ...draft, frame: { ...draft.frame, power: +e.target.value } })} />
-        </label>
-      </div>
-    </div>
+        </Field>
+      </Columns>
+    </Stack>
   )
 }
 
@@ -67,10 +64,10 @@ function OpRow({ label, sub, op, set, unit }: { label: string; sub: string; op: 
   return (
     <tr>
       <td><b>{label}</b><div className="muted small">{sub}</div></td>
-      <td><input type="number" min={0} max={100} value={op.power} onChange={(e) => set({ ...op, power: +e.target.value })} /></td>
-      <td><input type="number" {...speedInput(unit)}
+      <td><Input type="number" min={0} max={100} value={op.power} onChange={(e) => set({ ...op, power: +e.target.value })} /></td>
+      <td><Input type="number" {...speedInput(unit)}
         value={speedToUnit(op.speed, unit)} onChange={(e) => set({ ...op, speed: speedFromUnit(+e.target.value, unit) })} /></td>
-      <td><input type="number" min={1} max={20} value={op.passes} onChange={(e) => set({ ...op, passes: +e.target.value })} /></td>
+      <td><Input type="number" min={1} max={20} value={op.passes} onChange={(e) => set({ ...op, passes: +e.target.value })} /></td>
     </tr>
   )
 }

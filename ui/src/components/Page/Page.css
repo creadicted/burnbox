@@ -1,0 +1,2 @@
+.bb-page { max-width: 1040px; margin: 0 auto; padding: 28px 18px; display: grid; gap: 18px; }
+.bb-page__head, .bb-page__foot { display: flex; align-items: center; gap: 10px; }

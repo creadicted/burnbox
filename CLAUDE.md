@@ -9,6 +9,7 @@ Burnbox is a web control app for an Ortur R2 (GRBL) laser: a Go backend (serial 
 - `make dev` — backend with simulated laser (`go run . -sim`, :8080) plus Vite hot reload (:5173, proxies `/api` to :8080). Use this to work without hardware.
 - `make test` — `go test ./internal/...` (only `internal/gcode` has tests). Single test: `go test ./internal/gcode -run TestName`.
 - `make build` — `npm ci && npm run build` in `ui/`, then `go build -o burnbox .`.
+- `make storybook` — Storybook for the component library on :6006 (`npm run build-storybook` for a static build).
 - `cd ui && npm run lint` (oxlint); `npm run build` also type-checks (`tsc -b`).
 - `make pi` / `make release` — cross-compile (CGO disabled) binaries; `make deploy PI=user@host` (first install) / `make redeploy` (binary only) push to a Pi over ssh.
 - Flags: `-config` (default `burnbox.json`), `-sim`, `-listen`.
@@ -20,7 +21,11 @@ Burnbox is a web control app for an Ortur R2 (GRBL) laser: a Go backend (serial 
 - `internal/grbl` — `Machine` owns the serial connection (via an `Opener`, swappable at runtime with `SetOpener`, so setup can switch between real port and simulator), parses GRBL status, runs a character-counting streamer for jobs, and fans out `State` snapshots to subscribers (`Subscribe`). `sim.go` is a fake GRBL controller used by `-sim`. Stop = feed hold then soft reset. Port enumeration has per-platform files (`ports_*.go`).
 - `internal/gcode` — analysis/translation of incoming G-code, and `generate.go` turns designs (SVG vectors, dithered raster images) into G-code. Jobs order engrave first, then cuts, inner contours before outer. Jobs that would leave the bed (overscan included) are rejected before sending.
 - `internal/server` — HTTP API, server-sent events streaming machine state to all browsers, setup endpoints, and camera streaming (`camera.go`: USB via ffmpeg on Linux, or a network camera URL).
-- `ui/src` — React 19 + TypeScript. `api.ts` is the HTTP client, `useMachine.ts` subscribes to the SSE state stream, `importers.ts` handles SVG/image/G-code file input, `Setup.tsx` is the wizard, `Workspace.tsx` the bed preview/job controls.
+- `ui/src` — React 19 + TypeScript, laid out as:
+  - `components/` — the reusable component library (Button, Field, Modal, …). One folder per component with its `.tsx`, `.css` and `.stories.tsx`; import from `components/index.ts` only. Components know nothing about the API or the machine. Icons are Tabler (`@tabler/icons-react`), re-exported from `components/icons.ts`; add new ones there. Add a story whenever you add or change a component.
+  - `features/` — screens built from the library: `workspace/` (bed, job, material, camera, jog), `setup/` (first-run wizard; its Laser/Camera steps are also reused by settings), `settings/`, `version/`.
+  - `lib/` — non-UI code: `api.ts` (HTTP client), `useMachine.ts` (SSE state stream), `importers.ts` (SVG/image/G-code input), `prefs.ts`, `format.ts`.
+  - `styles/base.css` — design tokens (CSS variables), reset and small utilities (`.muted`, `.small`, `.row`, `.grow`, …). Component CSS lives next to the component.
 
 ## Notes
 

@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.0.8]
+
+- Frontend restructured: `ui/src` is now split into `components/` (reusable library), `features/` (workspace, setup, settings, version) and `lib/` (API client, importers, prefs, machine hook). Global stylesheet replaced by design tokens in `styles/base.css` plus CSS next to each component.
+- New component library (`ui/src/components`): Button, IconButton, Card, Badge, Pill, Banner, Modal, ProgressBar, Stepper, SideMenu, Collapsible, Input, Select, Textarea, Field, Checkbox, Radio, Fieldset, Segmented, PickList, Form, Stack, Columns, Page, Dropzone, ToolButton and CheckList. All screens now use them.
+- Storybook (`npm run storybook` in `ui/`, or `make storybook`) with a story for every component.
+- Icons are Tabler icons (`@tabler/icons-react`) instead of unicode glyphs, collected in `components/icons.ts`.
+- No behaviour changes; small visual touch-ups (icons, hints sit directly under their field).
+
 ## [0.0.7]
 
 - Device settings: new Basic settings section modelled on LightBurn's Basic Settings tab.

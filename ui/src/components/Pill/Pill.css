@@ -1,0 +1,7 @@
+.bb-pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 99px; background: var(--panel2); font-size: 13px; }
+.bb-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.bb-pill--ok i { background: var(--ok); }
+.bb-pill--run i { background: var(--accent); animation: bb-pulse 1s infinite; }
+.bb-pill--hold i { background: var(--warn); }
+.bb-pill--alarm i { background: var(--danger); }
+@keyframes bb-pulse { 50% { opacity: .3; } }

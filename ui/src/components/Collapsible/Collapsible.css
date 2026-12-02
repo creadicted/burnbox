@@ -1,0 +1,2 @@
+.bb-collapsible summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; }
+.bb-collapsible[open] summary { margin-bottom: 8px; }

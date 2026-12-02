@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { api, type ConfigResponse } from './api'
-import { Settings } from './Settings'
-import { Setup } from './Setup'
-import { useMachine } from './useMachine'
-import { Version } from './Version'
-import { Workspace } from './Workspace'
+import { api, type ConfigResponse } from './lib/api'
+import { Settings } from './features/settings/Settings'
+import { Setup } from './features/setup/Setup'
+import { useMachine } from './lib/useMachine'
+import { Version } from './features/version/Version'
+import { Banner } from './components'
+import { Workspace } from './features/workspace/Workspace'
 
 export default function App() {
   const { state, online } = useMachine()
@@ -28,7 +29,7 @@ export default function App() {
     )
   return (
     <>
-      {!online && <div className="banner danger">Lost the connection to Burnbox. Retrying…</div>}
+      {!online && <Banner tone="danger">Lost the connection to Burnbox. Retrying…</Banner>}
       <Workspace cfg={cfg} machine={state} onScreen={setScreen} onCfg={setCfg} />
     </>
   )

@@ -1,0 +1,4 @@
+.bb-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.bb-seg button { border: 0; border-radius: 0; padding: 6px 10px; font-size: 13px; background: transparent; cursor: pointer; }
+.bb-seg button:hover:not(.on) { background: var(--panel2); }
+.bb-seg button.on { background: var(--text); color: #111; }
