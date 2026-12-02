@@ -169,6 +169,9 @@ func (s *Sim) exec(l string) string {
 	if s.alarm {
 		return "error:9"
 	}
+	if strings.Contains(l, "M5") {
+		s.s = 0
+	}
 	x, y, move, rapid := s.x, s.y, false, false
 	for _, m := range simWord.FindAllStringSubmatch(l, -1) {
 		v, _ := strconv.ParseFloat(m[2], 64)

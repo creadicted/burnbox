@@ -1,0 +1,8 @@
+.bb-switch { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; cursor: pointer; user-select: none; }
+.bb-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.bb-switch__track { position: relative; width: 34px; height: 20px; flex: none; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line); transition: background .15s, border-color .15s; }
+.bb-switch__track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
+.bb-switch input:checked + .bb-switch__track { background: var(--accent); border-color: var(--accent); }
+.bb-switch input:checked + .bb-switch__track::after { transform: translateX(14px); background: #fff; }
+.bb-switch input:focus-visible + .bb-switch__track { outline: 2px solid var(--text); outline-offset: 2px; }
+.bb-switch:has(input:disabled) { opacity: .45; cursor: not-allowed; }

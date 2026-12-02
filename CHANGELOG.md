@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.0.9]
+
+- New Move panel modelled on LightBurn's Move window, kept compact: live X/Y readout, a round jog pad with Home in the middle, distance presets (0.1, 1, 10, 50 mm), jog speed (in your speed unit), go to X/Y, saved positions (kept in the browser) and Unlock.
+- Continuous jog toggle: the head moves while a direction button is held and stops on release. Alt + arrow keys jog too (plain arrows still nudge the job on the bed).
+- Fire button for focusing and positioning: hold to fire at 0.5 to 10 % power. The laser switches off on release, and by itself 3 s after the last signal if the browser disappears. New `POST /api/fire` and `/api/fire/off`; Stop also switches it off.
+- Go to position and continuous jog are bounded by the bed; positions outside it are refused.
+- New library components `JogPad` and `Switch` with stories.
+
 ## [0.0.8]
 
 - Frontend restructured: `ui/src` is now split into `components/` (reusable library), `features/` (workspace, setup, settings, version) and `lib/` (API client, importers, prefs, machine hook). Global stylesheet replaced by design tokens in `styles/base.css` plus CSS next to each component.

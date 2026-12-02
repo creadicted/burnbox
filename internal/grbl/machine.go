@@ -57,6 +57,8 @@ type State struct {
 	// Homed is true once $H finished, until the position can no longer be
 	// trusted (reconnect, alarm, reset while moving).
 	Homed bool `json:"homed"`
+	// Firing is true while the laser is switched on by Fire (focusing aid).
+	Firing bool `json:"firing"`
 }
 
 // Opener opens the serial line; it returns the port and its display name.
@@ -73,6 +75,7 @@ type Machine struct {
 	done    chan struct{}      // closed when the running program ends
 	subs    map[chan State]struct{}
 	statusN uint64 // counts status reports, to wait for a fresh one
+	fireTmr *time.Timer
 
 	wmu    sync.Mutex
 	respCh chan string
@@ -261,6 +264,7 @@ func (m *Machine) read(r io.Reader) error {
 		case strings.HasPrefix(line, "Grbl "):
 			// Controller (re)started: anything in flight is gone.
 			m.drain()
+			m.clearFire()
 			m.update(func(s *State) {
 				if s.Version == "" {
 					s.Version = line
@@ -483,6 +487,7 @@ func (m *Machine) stream(ctx context.Context, lines []string) error {
 // haltMotion stops the machine quickly but keeps its position: feed hold,
 // let it decelerate, then soft reset (which also switches the laser off).
 func (m *Machine) haltMotion() {
+	m.clearFire()
 	m.realtime(cmdHold)
 	time.Sleep(400 * time.Millisecond)
 	m.realtime(cmdReset)
@@ -529,6 +534,67 @@ func (m *Machine) Stop() error {
 	go m.abortProgram("stopped")
 	m.haltMotion()
 	return nil
+}
+
+// fireTimeout is how long the laser stays on after the last Fire call. The
+// UI keeps calling while the button is held, so a closed tab, a lost network
+// or a crashed browser cannot leave the laser burning.
+const fireTimeout = 3 * time.Second
+
+// Fire switches the laser on without moving it, at power (0..1 of the
+// controller's maximum S). Call it again to keep it on; it switches itself off
+// fireTimeout after the last call.
+func (m *Machine) Fire(power float64) error {
+	m.mu.Lock()
+	switch {
+	case m.port == nil:
+		m.mu.Unlock()
+		return errors.New("laser is not connected")
+	case m.done != nil:
+		m.mu.Unlock()
+		return errors.New("laser is busy")
+	case strings.HasPrefix(m.st.Status, "Alarm"):
+		m.mu.Unlock()
+		return errors.New("laser is in alarm state: home or unlock first")
+	}
+	m.mu.Unlock()
+	max, ok := m.Setting("$30")
+	if !ok || max <= 0 {
+		max = 1000
+	}
+	if err := m.write([]byte("M3 S" + strconv.FormatFloat(power*max, 'f', 0, 64) + "\n")); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	if m.fireTmr != nil {
+		m.fireTmr.Stop()
+	}
+	m.fireTmr = time.AfterFunc(fireTimeout, func() { m.FireOff() })
+	m.mu.Unlock()
+	m.update(func(s *State) { s.Firing = true })
+	return nil
+}
+
+// FireOff switches the laser off again after Fire.
+func (m *Machine) FireOff() error {
+	m.mu.Lock()
+	was := m.st.Firing
+	m.mu.Unlock()
+	if !was {
+		return nil
+	}
+	m.clearFire()
+	return m.write([]byte("M5\n"))
+}
+
+func (m *Machine) clearFire() {
+	m.mu.Lock()
+	if m.fireTmr != nil {
+		m.fireTmr.Stop()
+		m.fireTmr = nil
+	}
+	m.mu.Unlock()
+	m.update(func(s *State) { s.Firing = false })
 }
 
 // JogCancel stops a jog in progress.
