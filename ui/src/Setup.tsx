@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type CameraDevice, type Config, type ConfigResponse, type MachineState, type PortInfo } from './api'
 
-type Props = { cfg: ConfigResponse; machine: MachineState; onDone: (c: ConfigResponse) => void; onCancel?: () => void }
+type Props = { cfg: ConfigResponse; machine: MachineState; onDone: (c: ConfigResponse) => void }
 
 const STEPS = ['Laser', 'Camera'] as const
 
-export function Setup({ cfg, machine, onDone, onCancel }: Props) {
+export function Setup({ cfg, machine, onDone }: Props) {
   const [step, setStep] = useState(0)
   const [draft, setDraft] = useState<Config>(cfg.config)
   const [error, setError] = useState('')
@@ -28,7 +28,6 @@ export function Setup({ cfg, machine, onDone, onCancel }: Props) {
     <div className="setup">
       <header className="setup-head">
         <h1>Set up your laser</h1>
-        {onCancel && <button className="ghost" onClick={onCancel}>Close</button>}
       </header>
       <ol className="steps">
         {STEPS.map((s, i) => (
@@ -75,9 +74,9 @@ function useFresh() {
   return { fresh, note, mark }
 }
 
-type StepProps = { draft: Config; setDraft: (c: Config) => void }
+export type StepProps = { draft: Config; setDraft: (c: Config) => void }
 
-function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineState }) {
+export function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineState }) {
   const [ports, setPorts] = useState<PortInfo[] | null>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -211,7 +210,7 @@ function Check({ label, value, ok }: { label: string; value: string; ok: boolean
   )
 }
 
-function CameraStep({ draft, setDraft }: StepProps) {
+export function CameraStep({ draft, setDraft }: StepProps) {
   const [cams, setCams] = useState<CameraDevice[] | null>(null)
   const [stamp, setStamp] = useState(0)
   const [failed, setFailed] = useState(false)

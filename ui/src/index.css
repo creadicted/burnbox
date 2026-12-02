@@ -200,3 +200,5 @@ footer.app-version { text-align: center; padding: 16px 0; }
 .cam-badge { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; display: grid; place-items: center; line-height: 1; font-size: 14px; border-radius: 50%; background: #000a; color: #fff; pointer-events: none; transition: opacity .15s; }
 .cam-wrap:hover .cam-badge { opacity: 0; }
 .bed .home { fill: none; stroke: var(--accent); stroke-width: .8; vector-effect: non-scaling-stroke; }
+.steps li.tab { padding: 6px 16px; cursor: pointer; }
+.steps li.tab.on { background: var(--accent); color: #fff; }

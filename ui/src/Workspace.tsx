@@ -85,7 +85,7 @@ export function Workspace({ cfg, machine, onSettings, onCfg }: Props) {
         <span className="grow" />
         <Version />
         <span className="muted small">{cfg.preset.name}</span>
-        <button className="ghost small" onClick={onSettings}>Setup</button>
+        <button className="ghost small" onClick={onSettings}>Settings</button>
       </header>
 
       {cfg.warnings.map((w) => <div key={w} className="banner warn">{w}</div>)}
