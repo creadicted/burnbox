@@ -110,6 +110,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/job/gcode", s.getGcode)
 	mux.HandleFunc("POST /api/job/offset", s.postOffset)
 	mux.HandleFunc("POST /api/frame", s.frame)
+	mux.HandleFunc("POST /api/zone", s.zone)
 	mux.HandleFunc("POST /api/start", s.start)
 	mux.HandleFunc("POST /api/pause", s.simple(s.m.Pause))
 	mux.HandleFunc("POST /api/resume", s.simple(s.m.Resume))
@@ -349,11 +350,32 @@ func (s *Server) frame(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err)
 		return
 	}
+	s.run(w, "frame", "Frame", s.traceRect(b.MinX, b.MinY, b.MaxX, b.MaxY))
+}
+
+// zone traces a user-drawn rectangle with the frame settings so the operator
+// can see where on the material the work area is. Refused if it leaves the bed.
+func (s *Server) zone(w http.ResponseWriter, r *http.Request) {
+	var z struct{ X, Y, W, H float64 }
+	if err := json.NewDecoder(r.Body).Decode(&z); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	bw, bh := s.bed()
+	const eps = 0.001
+	if z.W <= 0 || z.H <= 0 || z.X < -eps || z.Y < -eps || z.X+z.W > bw+eps || z.Y+z.H > bh+eps {
+		fail(w, 400, fmt.Errorf("zone must be inside the bed (%.0f × %.0f mm)", bw, bh))
+		return
+	}
+	s.run(w, "frame", "Zone", s.traceRect(z.X, z.Y, z.X+z.W, z.Y+z.H))
+}
+
+func (s *Server) traceRect(minX, minY, maxX, maxY float64) []string {
 	f := s.config().Frame
 	pr := s.preset()
 	n := gcode.Num
-	pts := [][2]float64{{b.MinX, b.MinY}, {b.MaxX, b.MinY}, {b.MaxX, b.MaxY}, {b.MinX, b.MaxY}, {b.MinX, b.MinY}}
-	lines := []string{"G21", "G90", "M5", "G0 X" + n(b.MinX) + " Y" + n(b.MinY)}
+	pts := [][2]float64{{minX, minY}, {maxX, minY}, {maxX, maxY}, {minX, maxY}, {minX, minY}}
+	lines := []string{"G21", "G90", "M5", "G0 X" + n(minX) + " Y" + n(minY)}
 	move := "G0"
 	if f.Power > 0 {
 		// Constant power (M3) so the dot is visible even when moving slowly.
@@ -363,8 +385,7 @@ func (s *Server) frame(w http.ResponseWriter, r *http.Request) {
 	for _, p := range pts[1:] {
 		lines = append(lines, move+" X"+n(p[0])+" Y"+n(p[1]))
 	}
-	lines = append(lines, "M5", "S0")
-	s.run(w, "frame", "Frame", lines)
+	return append(lines, "M5", "S0")
 }
 
 func (s *Server) start(w http.ResponseWriter, r *http.Request) {

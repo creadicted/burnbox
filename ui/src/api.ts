@@ -1,6 +1,7 @@
 export type Point = { x: number; y: number }
 export type Bounds = { minX: number; minY: number; maxX: number; maxY: number; empty: boolean }
 
+export type Zone = { x: number; y: number; w: number; h: number }
 export type Op = { power: number; speed: number; passes: number }
 export type Preset = {
   name: string
@@ -106,6 +107,7 @@ export const api = {
   uploadGcode: (name: string, text: string) => call<Job>('POST', `/api/job/gcode?name=${encodeURIComponent(name)}`, text, true),
   setOffset: (p: Point) => call<Job>('POST', '/api/job/offset', p),
   frame: () => call<MachineState>('POST', '/api/frame'),
+  zone: (z: Zone) => call<MachineState>('POST', '/api/zone', z),
   start: () => call<MachineState>('POST', '/api/start'),
   pause: () => call<MachineState>('POST', '/api/pause'),
   resume: () => call<MachineState>('POST', '/api/resume'),

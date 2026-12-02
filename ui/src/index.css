@@ -80,8 +80,8 @@ label.inline select { width: auto; }
 @keyframes pulse { 50% { opacity: .3; } }
 
 /* layout */
-.layout { display: grid; grid-template-columns: 1fr 340px; gap: 16px; padding: 16px; align-items: start; }
-@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+.layout { display: grid; grid-template-columns: 96px 1fr 340px; gap: 16px; padding: 16px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .tools { flex-direction: row; flex-wrap: wrap; } }
 .side { display: grid; gap: 12px; }
 .btns { display: flex; gap: 10px; margin-top: 10px; }
 .controls .btns:first-child { margin-top: 0; }
@@ -183,3 +183,16 @@ button.fire:hover:not(:disabled), button.danger:hover:not(:disabled) { color: #f
 .material summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; }
 .material[open] summary { margin-bottom: 8px; }
 .material .ops input { width: 72px; }
+
+.tools { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.tool { display: grid; gap: 2px; justify-items: center; padding: 8px 4px; font-size: 12px; }
+.tool .ico { font-size: 20px; line-height: 1; }
+.tool.on { background: var(--accent); color: #fff; }
+.tool-panel { display: grid; gap: 6px; }
+.bed svg.zoning { cursor: crosshair; }
+.bed .zone { fill: #5aa9ff22; stroke: #5aa9ff; stroke-width: 1.2; stroke-dasharray: 4 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.cam-wrap { position: relative; }
+.cam-btn { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: #000a; color: #fff; opacity: 0; transition: opacity .15s; }
+.cam-wrap:hover .cam-btn, .cam-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .cam-btn { opacity: .8; } }
+.cam-paused { display: grid; place-items: center; aspect-ratio: 4 / 3; background: #000; color: var(--muted); border-radius: 10px; }

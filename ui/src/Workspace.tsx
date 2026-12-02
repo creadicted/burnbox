@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type ConfigResponse, type Job, type MachineState, type Point } from './api'
+import { api, type ConfigResponse, type Job, type MachineState, type Point, type Zone } from './api'
 import { MaterialCard } from './Material'
 import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ParsedSvg } from './importers'
 
@@ -15,6 +15,8 @@ export function Workspace({ cfg, machine, onSettings, onCfg }: Props) {
   const [pending, setPending] = useState<Pending | null>(null)
   const [error, setError] = useState('')
   const [confirmStart, setConfirmStart] = useState(false)
+  const [tool, setTool] = useState<'zone' | null>(null)
+  const [zone, setZone] = useState<Zone | null>(null)
 
   useEffect(() => { api.job().then(setJob).catch(() => {}) }, [])
 
@@ -94,8 +96,29 @@ export function Workspace({ cfg, machine, onSettings, onCfg }: Props) {
       {error && <div className="banner danger" onClick={() => setError('')}>{error}</div>}
 
       <main className="layout">
+        <nav className="tools card">
+          <button className={`tool ${tool === 'zone' ? 'on' : ''}`} title="Zone: drag on the bed to mark an area"
+            onClick={() => setTool(tool === 'zone' ? null : 'zone')}>
+            <span className="ico">⬚</span>Zone
+          </button>
+          {tool === 'zone' && (
+            <div className="tool-panel">
+              {zone ? (
+                <>
+                  <div className="muted small">{zone.w.toFixed(0)} × {zone.h.toFixed(0)} mm at {zone.x.toFixed(0)}, {zone.y.toFixed(0)}</div>
+                  <button className="primary" disabled={!machine.connected || running || alarm} onClick={() => act(() => api.zone(zone))}>Run zone</button>
+                  <button className="ghost small" onClick={() => setZone(null)}>Clear</button>
+                </>
+              ) : (
+                <div className="muted small">Drag on the bed to place a zone.</div>
+              )}
+            </div>
+          )}
+        </nav>
+
         <section className="stage card">
           <Bed cfg={cfg} job={job} preview={preview} machine={machine} locked={running}
+            tool={tool} zone={zone} onZone={setZone}
             onMove={(p) => act(async () => setJob(await api.setOffset(p)))} onFile={openFile} />
         </section>
 
@@ -244,14 +267,43 @@ function Camera({ cfg }: { cfg: ConfigResponse }) {
   const cam = cfg.config.camera ?? {}
   const [failed, setFailed] = useState(false)
   const [n, setN] = useState(0)
+  const [frozen, setFrozen] = useState<string | null>(null) // paused: last frame as a still image
+  const [paused, setPaused] = useState(false)
+  const img = useRef<HTMLImageElement>(null)
   if (!cam.device && !cam.url) return null
   const src = cam.device ? `/api/camera/stream?n=${n}` : cam.url!
+
+  const pause = () => {
+    // Keep the last frame on screen; dropping the <img> closes the stream.
+    try {
+      const el = img.current!
+      const c = document.createElement('canvas')
+      c.width = el.naturalWidth
+      c.height = el.naturalHeight
+      c.getContext('2d')!.drawImage(el, 0, 0)
+      setFrozen(c.toDataURL('image/jpeg', 0.9))
+    } catch {
+      setFrozen(null) // cross-origin network camera: can't copy the frame
+    }
+    setPaused(true)
+  }
+  const play = () => { setPaused(false); setFrozen(null); setFailed(false); setN(n + 1) }
+
   return (
     <div className="card camera">
       {failed ? (
-        <button className="ghost small" onClick={() => { setFailed(false); setN(n + 1) }}>Camera unavailable, retry</button>
+        <button className="ghost small" onClick={play}>Camera unavailable, retry</button>
       ) : (
-        <img src={src} alt="laser camera" onError={() => setFailed(true)} />
+        <div className="cam-wrap">
+          {paused ? (
+            frozen ? <img src={frozen} alt="paused camera frame" /> : <div className="cam-paused">Camera paused</div>
+          ) : (
+            <img ref={img} src={src} alt="laser camera" onError={() => setFailed(true)} />
+          )}
+          <button className="cam-btn" title={paused ? 'Resume camera' : 'Pause camera'} onClick={paused ? play : pause}>
+            {paused ? '▶' : '⏸'}
+          </button>
+        </div>
       )}
     </div>
   )
@@ -261,14 +313,16 @@ function Camera({ cfg }: { cfg: ConfigResponse }) {
 
 function Bed(props: {
   cfg: ConfigResponse; job: Job | null; preview: string | null; machine: MachineState; locked: boolean
+  tool: 'zone' | null; zone: Zone | null; onZone: (z: Zone | null) => void
   onMove: (p: Point) => void; onFile: (f: File) => void
 }) {
-  const { cfg, job, preview, machine, locked, onMove, onFile } = props
+  const { cfg, job, preview, machine, locked, tool, zone, onZone, onMove, onFile } = props
   const W = cfg.bedWidth, H = cfg.bedHeight
   const svgRef = useRef<SVGSVGElement>(null)
   const [drag, setDrag] = useState<{ start: Point; from: Point } | null>(null)
   const [off, setOff] = useState<Point>(job?.offset ?? { x: 0, y: 0 })
   const [hover, setHover] = useState(false)
+  const [zoneFrom, setZoneFrom] = useState<Point | null>(null)
   useEffect(() => { if (!drag) setOff(job?.offset ?? { x: 0, y: 0 }) }, [job, drag])
 
   const toBed = (e: React.PointerEvent | React.DragEvent): Point => {
@@ -276,6 +330,7 @@ function Bed(props: {
     return { x: pt.x, y: H - pt.y }
   }
 
+  const inBed = (p: Point): Point => ({ x: Math.min(Math.max(p.x, 0), W), y: Math.min(Math.max(p.y, 0), H) })
   const b = job?.analysis.bounds
   const pad = 12
   const grid = []
@@ -300,12 +355,27 @@ function Bed(props: {
       onDragLeave={() => setHover(false)}
       onDrop={(e) => { e.preventDefault(); setHover(false); const f = e.dataTransfer.files[0]; if (f) onFile(f) }}>
       <svg ref={svgRef} viewBox={`${-pad} ${-pad} ${W + 2 * pad} ${H + 2 * pad}`}
+        className={tool === 'zone' ? 'zoning' : ''}
+        onPointerDown={(e) => {
+          if (tool !== 'zone' || locked) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          setZoneFrom(inBed(toBed(e)))
+          onZone(null)
+        }}
         onPointerMove={(e) => {
+          if (zoneFrom) {
+            const p = inBed(toBed(e))
+            onZone({ x: Math.min(zoneFrom.x, p.x), y: Math.min(zoneFrom.y, p.y), w: Math.abs(p.x - zoneFrom.x), h: Math.abs(p.y - zoneFrom.y) })
+            return
+          }
           if (!drag) return
           const p = toBed(e)
           setOff(clamp({ x: drag.from.x + p.x - drag.start.x, y: drag.from.y + p.y - drag.start.y }))
         }}
-        onPointerUp={() => { if (drag) { setDrag(null); onMove(off) } }}>
+        onPointerUp={() => {
+          if (zoneFrom) { setZoneFrom(null); if (zone && (zone.w < 2 || zone.h < 2)) onZone(null); return }
+          if (drag) { setDrag(null); onMove(off) }
+        }}>
         <rect x={0} y={0} width={W} height={H} className="plate" />
         {grid}
         <text x={0} y={H + 9} className="lbl">0,0</text>
@@ -313,9 +383,9 @@ function Bed(props: {
         <text x={-3} y={0} className="lbl" textAnchor="end" dominantBaseline="hanging">{H}</text>
 
         {job && b && !b.empty && (
-          <g className={`job ${locked ? '' : 'movable'}`}
+          <g className={`job ${locked || tool ? '' : 'movable'}`}
             onPointerDown={(e) => {
-              if (locked) return
+              if (locked || tool) return
               ;(e.target as Element).setPointerCapture?.(e.pointerId)
               setDrag({ start: toBed(e), from: off })
             }}>
@@ -335,6 +405,10 @@ function Bed(props: {
               {(b.minX + off.x).toFixed(1)}, {(b.minY + off.y).toFixed(1)}
             </text>
           </g>
+        )}
+
+        {zone && (
+          <rect className="zone" x={zone.x} y={H - zone.y - zone.h} width={zone.w} height={zone.h} />
         )}
 
         {machine.connected && (
