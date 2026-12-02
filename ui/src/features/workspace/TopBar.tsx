@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { ConfigResponse, MachineState, Preset } from '../../lib/api'
 import type { Scheme } from '../../lib/scheme'
-import { cx, IconBook, IconChevronDown, IconFlame, IconMoon, IconOctagon, IconSun, IconTarget, IconSquareDashed, IconRefresh } from '../../components'
+import { cx, IconBook, IconChevronDown, IconFlame, IconMoon, IconOctagon, IconPencil, IconSun, IconTarget, IconSquareDashed, IconRefresh } from '../../components'
 
 export type Step = 'place' | 'frame' | 'burn'
 
@@ -14,11 +14,11 @@ const STEPS: { id: Step; label: string; icon: ReactNode }[] = [
 type Props = {
   cfg: ConfigResponse; machine: MachineState; step: Step; scheme: Scheme
   moving: boolean; pct: number
-  onMaterial: () => void; onMachine: () => void; onGuide: () => void; onScheme: () => void
+  onMaterial: () => void; onEditMaterial: () => void; onMachine: () => void; onGuide: () => void; onScheme: () => void
   onStop: () => void; onReconnect: () => void
 }
 
-export function TopBar({ cfg, machine, step, scheme, moving, pct, onMaterial, onMachine, onGuide, onScheme, onStop, onReconnect }: Props) {
+export function TopBar({ cfg, machine, step, scheme, moving, pct, onMaterial, onEditMaterial, onMachine, onGuide, onScheme, onStop, onReconnect }: Props) {
   const prog = machine.program
   const paused = !!prog?.paused
   const alarm = !!machine.alarm
@@ -50,6 +50,7 @@ export function TopBar({ cfg, machine, step, scheme, moving, pct, onMaterial, on
         <span className="swatch" style={{ background: mat.color || 'var(--plywood)' }} />
         <b>{mat.name}</b><IconChevronDown size={14} className="dn" />
       </button>
+      <button type="button" className="iconbtn" aria-label="Edit materials" title="Edit materials" onClick={onEditMaterial}><IconPencil size={18} /></button>
       <button type="button" className="chip" onClick={onMachine} title="Machine">
         <i className={cx('dot', tone === 'run' && 'is-run', tone === 'hold' && 'is-hold', tone === 'off' && 'is-off', tone === 'alarm' && 'is-alarm')} />
         <b>{label}</b><span className="m hide-s">{name}</span><IconChevronDown size={14} className="dn" />

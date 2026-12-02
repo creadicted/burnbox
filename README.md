@@ -15,7 +15,7 @@ The UI follows one flow, **Place, Frame, Burn**, in a night scheme (default) or 
 - **Open a file**: SVG (red lines cut, other colors engrave, changeable per color), PNG/JPG (dithered and raster-engraved), or G-code (sent as-is with its own settings).
 - **Place it**: drag the job, nudge it with the arrow keys, scale it from a corner or the W field, type X/Y, centre it or move it to the laser. Anything that would leave the bed (overscan included) is refused before the laser moves.
 - **What happens**: one row per operation (Cut, Engrave lines, Engrave image) with power, speed and passes. Edits apply to this job only, with a live estimate.
-- **Materials**: pick a preset (nine typical starting values for a 20 W diode are included), create your own, or edit its values in the Edit material sheet.
+- **Materials**: pick a preset (nine typical starting values for a 20 W diode are included), create your own, or manage them in the Materials sheet (pencil next to the material chip).
 - **Laser tab**: head position (type X/Y and press Enter), jog pad, step and speed, continuous jog, saved positions, and hold-to-fire (max 10 % power) for focusing. Alt + arrow keys jog from anywhere.
 - **Run bar**: three pre-flight checks, Frame, and hold-to-start (0.8 s). While burning: percent, time left, a two-part bar (engrave, cut), the current step, Pause/Resume and Stop. Afterwards: "Did it cut through?" with a one-click extra pass, Next file, Burn again. The red Stop button appears whenever the head moves and `Esc` triggers it.
 - **Machine sheet** (machine chip): serial ports and simulator, the controller's settings with one-click fixes for laser mode (`$32`) and homing (`$22`), frame power and camera (USB, network URL, none). First launch opens it automatically.

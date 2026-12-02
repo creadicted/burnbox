@@ -249,7 +249,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   return (
     <div className="app">
       <TopBar cfg={cfg} machine={machine} step={step} scheme={scheme} moving={moving} pct={pct}
-        onMaterial={() => setMatOpen((o) => !o)} onMachine={() => { setMatOpen(false); setSheet('machine') }} onGuide={() => openGuide()}
+        onMaterial={() => setMatOpen((o) => !o)} onEditMaterial={() => { setMatOpen(false); setSheet('material') }} onMachine={() => { setMatOpen(false); setSheet('machine') }} onGuide={() => openGuide()}
         onScheme={toggleScheme} onStop={stop} onReconnect={reconnect} />
       {cfg.warnings.map((w) => <Banner key={w} tone="warn">{w}</Banner>)}
       {machine.alarm && (
@@ -310,7 +310,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
           onSettings={(k) => { setSettingsTab(k); setSheet('settings') }} onNotify={notify} />
       )}
       {sheet === 'material' && (
-        <MaterialSheet cfg={cfg} running={running} onClose={() => setSheet(null)} onSaved={onCfg} onGuide={(t) => openGuide(t)} onNotify={notify} />
+        <MaterialSheet cfg={cfg} running={running} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={notify} />
       )}
       {sheet === 'settings' && (
         <SettingsSheet cfg={cfg} machine={machine} initialTab={settingsTab} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={(m) => notify(m)} />

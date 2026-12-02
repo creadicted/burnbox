@@ -16,9 +16,8 @@ The percent is `acked / total` G-code lines and the engrave/cut split and the "p
 Ticks live for the session and reset on reconnect or a material change, as specified. The custom checklist from Device settings replaces the three default chips, without icons.
 - **Needs refinement:** should the default chips be configurable (names, how many), and should "Air on" be checked automatically from the preset's air assist?
 
-### Material management in the UI
-The API can delete a material (`DELETE /api/presets?name=`) and the guide/picker can create one, but there is no UI to rename or delete one, and no way to reset a seeded preset to its starting values.
-- Draft: a menu per material in the picker (Rename, Duplicate, Delete, Reset to starting values).
+### Reset a material to its starting values
+The Materials sheet can edit, rename, create and delete, but a seeded preset cannot be reset to its original numbers.
 
 ### Test grid has no burned labels
 The grid burns 25 (engrave) or 15 (cut) squares; row and column values are only labelled on screen in the guide. After burning you need the guide open (or a photo) to map a square back to its power and speed.
