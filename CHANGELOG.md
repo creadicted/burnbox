@@ -4,6 +4,7 @@ All notable changes to this project are documented here. The current version is 
 
 ## [0.0.2]
 
+- Show the current version in the app footer (read from `VERSION` at UI build time).
 - Setup: prominent Refresh button with scanning state for newly connected lasers, and a work-area preview showing the laser head position once connected.
 
 ## [0.0.1]
