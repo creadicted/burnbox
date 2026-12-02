@@ -82,7 +82,7 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
     <div className="app">
       <header className="top">
         <div className="brand"><span className="dot" />Burnbox</div>
-        <StatusPill m={machine} name={cfg.config.name} />
+        <StatusPill m={machine} name={cfg.config.name} watts={cfg.config.laserWatts || 20} />
         <button className="ghost small cog" title="Device settings" aria-label="Device settings" onClick={() => onScreen('device')}>⚙</button>
         <span className="grow" />
         <Version />
@@ -189,10 +189,12 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
   )
 }
 
-function StatusPill({ m, name }: { m: MachineState; name?: string }) {
+function StatusPill({ m, name, watts }: { m: MachineState; name?: string; watts: number }) {
   const s = !m.connected ? 'Offline' : m.status.split(':')[0]
   const cls = !m.connected ? 'off' : s === 'Idle' ? 'idle' : s === 'Run' || s === 'Jog' || s === 'Home' ? 'run' : s === 'Hold' ? 'hold' : 'alarm'
-  return <span className={`pill ${cls}`}><i />{s}{m.connected && <span className="muted"> · {name || m.port}</span>}</span>
+  return <span className={`pill ${cls}`}><i />{s}{m.connected && (
+        <span className="muted"> · <b className="dev-name">{name?.replace(/\s*\(\d+\s*W\)\s*$/i, '') || m.port}</b> <span className="dev-watts">({watts}W)</span></span>
+      )}</span>
 }
 
 function fmtTime(s: number) {

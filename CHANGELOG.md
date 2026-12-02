@@ -12,7 +12,7 @@ All notable changes to this project are documented here. The current version is 
 - Zone tool in a new tools sidebar: drag a zone on the bed and Run zone traces its edges (replaces Start while a zone is placed).
 - Zone, Frame and Start require homing first when homing is enabled, so moves never run relative to an unknown head position.
 - Camera view: hover pause button (centered) with a paused badge in the corner.
-- Device settings open from a cog next to the status in the header; the laser can be given a name (e.g. "Ortur R2 (10W)") that replaces the serial port there.
+- Device settings open from a cog next to the status in the header; the laser can be given a name (e.g. "Ortur R2") that replaces the serial port there, followed by the laser model in grey, e.g. "(10W)".
 - Version moved from the footer to the header; bed view marks the front-left home corner and the front edge.
 
 ## [0.0.5]

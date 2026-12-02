@@ -223,3 +223,5 @@ footer.app-version { text-align: center; padding: 16px 0; }
 .origin legend { padding: 0 6px; font-size: 13px; }
 .origin-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .cog { font-size: 16px; line-height: 1; padding: 4px 8px; }
+.pill .dev-name { color: #fff; font-weight: 700; }
+.pill .dev-watts { color: #9a9ca8; font-weight: 400; }

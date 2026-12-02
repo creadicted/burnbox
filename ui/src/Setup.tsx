@@ -140,10 +140,10 @@ export function LaserStep({ draft, setDraft, machine }: StepProps & { machine: M
       </ul>
       <label>
         Name
-        <input value={draft.name ?? ''} maxLength={60} placeholder={`Ortur R2 (${draft.laserWatts || 20}W)`}
+        <input value={draft.name ?? ''} maxLength={60} placeholder="Ortur R2"
           onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
       </label>
-      <p className="muted small">Shown in the header instead of the serial port. Leave empty to show the port.</p>
+      <p className="muted small">Shown in the header instead of the serial port, followed by the laser model, e.g. “Ortur R2 (10W)”. Leave empty to show the port.</p>
       <div className="row">
         <b>Laser model</b>
         <div className="seg">
