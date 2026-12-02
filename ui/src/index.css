@@ -179,3 +179,7 @@ button.fire:hover:not(:disabled), button.danger:hover:not(:disabled) { color: #f
 .pick li.fresh { border-color: var(--ok); animation: fresh-glow 2.4s ease-out; }
 .badge.new { color: #111; background: var(--ok); border-color: var(--ok); }
 @keyframes fresh-glow { 0% { background: #3ccf7f40; box-shadow: 0 0 0 4px #3ccf7f55; } 100% { background: transparent; box-shadow: 0 0 0 0 transparent; } }
+
+.material summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; }
+.material[open] summary { margin-bottom: 8px; }
+.material .ops input { width: 72px; }
