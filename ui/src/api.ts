@@ -84,7 +84,7 @@ export type Job = {
 }
 
 export type PortInfo = { name: string; usb: boolean; vid?: string; pid?: string; product?: string; serial?: string; likely: boolean }
-export type CameraDevice = { path: string; name: string; usb: boolean }
+export type CameraDevice = { path: string; name: string; usb: boolean; internal?: boolean }
 
 async function call<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
   const res = await fetch(path, {

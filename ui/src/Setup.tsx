@@ -205,6 +205,7 @@ function CameraStep({ draft, setDraft }: StepProps) {
   const [stamp, setStamp] = useState(0)
   const [failed, setFailed] = useState(false)
   const [scanning, setScanning] = useState(false)
+  const [showInternal, setShowInternal] = useState(false)
   const { fresh, note, mark } = useFresh()
   const refresh = () => {
     setScanning(true)
@@ -212,6 +213,8 @@ function CameraStep({ draft, setDraft }: StepProps) {
   }
   useEffect(() => { refresh() }, [])
   const cam = draft.camera ?? {}
+  const hiddenCount = cams?.filter((c) => c.internal).length ?? 0
+  const visible = showInternal ? cams : cams?.filter((c) => !c.internal)
   const pick = async (c: Config['camera']) => {
     setDraft({ ...draft, camera: c })
     setFailed(false)
@@ -232,23 +235,29 @@ function CameraStep({ draft, setDraft }: StepProps) {
         <button className="small" disabled={scanning} onClick={refresh}>{scanning ? 'Scanning…' : '⟳ Refresh'}</button>
       </div>
       <ul className="pick">
-        {cams?.map((c) => (
+        {visible?.map((c) => (
           <li key={c.path} className={(cam.device === c.path ? 'sel' : '') + (fresh.has(c.path) ? ' fresh' : '')}>
             <div className="grow">
               <b>{c.name || c.path}</b>
               {fresh.has(c.path) && <span className="badge new">new</span>}
               {c.usb && <span className="badge">USB</span>}
+              {c.internal && <span className="badge">built-in</span>}
               <div className="muted small">{c.path}</div>
             </div>
             <button className="small" onClick={() => pick({ ...cam, device: c.path, url: '' })}>Use</button>
           </li>
         ))}
-        {cams?.length === 0 && <li className="muted">No camera devices found on this computer.</li>}
+        {visible?.length === 0 && <li className="muted">No camera found. Check the cable, then Refresh.</li>}
         <li className={!cam.device && !cam.url ? 'sel' : ''}>
           <div className="grow"><b>No camera</b></div>
           <button className="small ghost" onClick={() => pick({})}>Use</button>
         </li>
       </ul>
+      {hiddenCount > 0 && (
+        <button className="ghost small" onClick={() => setShowInternal(!showInternal)}>
+          {showInternal ? 'Hide' : 'Show'} {hiddenCount} built-in video device{hiddenCount === 1 ? '' : 's'}
+        </button>
+      )}
       <label>
         Or a camera URL
         <input
