@@ -391,7 +391,10 @@ function Bed(props: {
         }}>
         <rect x={0} y={0} width={W} height={H} className="plate" />
         {grid}
-        <text x={0} y={H + 9} className="lbl">0,0</text>
+        {/* The machine homes to the front-left corner, which is X0 Y0; Y grows toward the back. */}
+        <circle cx={0} cy={H} r={2.2} className="home" />
+        <text x={4} y={H + 9} className="lbl">Home 0,0</text>
+        <text x={W / 2} y={H + 9} className="lbl" textAnchor="middle">front</text>
         <text x={W} y={H + 9} className="lbl" textAnchor="end">{W} mm</text>
         <text x={-3} y={0} className="lbl" textAnchor="end" dominantBaseline="hanging">{H}</text>
 
