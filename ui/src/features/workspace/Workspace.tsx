@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type ConfigResponse, type Job, type MachineState, type Zone } from '../../lib/api'
-import { fmtLen, machineToBed, prefsOf } from '../../lib/prefs'
+import { fmtLen, prefsOf } from '../../lib/prefs'
 import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign } from '../../lib/importers'
 import {
   Banner, Button, Card, Checkbox, CheckList, IconButton, IconSettings, IconSquareDashed, ToolButton,
@@ -199,7 +199,7 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
           </Card>
 
           <MaterialCard key={JSON.stringify(cfg.config.preset)} cfg={cfg} disabled={running} onSaved={onCfg} />
-          <MachineCard pos={machineToBed({ x: machine.wpos[0], y: machine.wpos[1] }, cfg.config.origin, cfg.bedWidth, cfg.bedHeight)} m={machine} act={act} disabled={running} />
+          <MachineCard cfg={cfg} m={machine} act={act} />
           <CameraCard cfg={cfg} />
         </aside>
       </main>

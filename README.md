@@ -9,6 +9,7 @@ No layer tables, no 200 options.
 
 ## What it does
 
+- **Move panel** with a jog pad (step or hold-to-move), speed, go to X/Y, saved positions and a hold-to-fire button (max 10 % power) for focusing. Alt + arrow keys jog the laser.
 - **Device settings** (laser, model, auto-home on connect, basic settings such as job checklist, return to finish position, continuous framing, M7/M8 air assist and fast whitespace scan, camera, work area and origin corner) and **Settings** (units, grid, snapping, arrow-key move increments, camera view), each with a menu on the left.
 - **Setup wizard**: finds the laser's USB serial port, connects, and shows what the
   controller reports (firmware, work area `$130/$131`, max power `$30`, laser mode `$32`,

@@ -5,7 +5,7 @@ const initial: MachineState = {
   connected: false,
   port: '',
   status: 'Disconnected',
-  homed: false,
+  homed: false, firing: false,
   mpos: [0, 0, 0],
   wpos: [0, 0, 0],
   feed: 0,

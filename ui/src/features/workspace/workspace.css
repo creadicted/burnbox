@@ -52,10 +52,29 @@
 .progress { display: grid; gap: 8px; }
 
 /* machine + camera */
-.machine .row { margin-bottom: 10px; }
-.jog { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.jog .bb-btn { padding: 10px; }
-.jog .jog-step { text-align: center; }
+.move { display: grid; gap: 12px; }
+.move .hint { margin-top: -4px; }
+.move-head { display: flex; align-items: center; }
+.move-pos { display: flex; gap: 18px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 22px; font-variant-numeric: tabular-nums; }
+.move-pos i { font-style: normal; font-size: 12px; color: var(--muted); margin-right: 6px; }
+.move-jog { display: flex; gap: 16px; align-items: center; }
+.move-opts { display: grid; gap: 12px; flex: 1; min-width: 0; }
+.move-label { font-size: 13px; color: var(--muted); margin-bottom: 6px; white-space: nowrap; }
+.move-go .move-label { margin: 0; }
+.move-opts .bb-seg { display: flex; }
+.move-opts .bb-seg button { flex: 1; padding: 6px 0; }
+.move-go { display: flex; align-items: center; gap: 8px; }
+.move-go .bb-field { flex: 1; min-width: 0; color: var(--muted); }
+.move-saved { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--panel2); border-radius: 99px; font-size: 13px; overflow: hidden; }
+.chip button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; padding: 4px 8px 4px 10px; cursor: pointer; }
+.chip button:hover:not(:disabled) { background: #ffffff14; }
+.chip button:disabled { opacity: .4; cursor: not-allowed; }
+.chip .chip-x { padding: 4px 8px 4px 4px; color: var(--muted); }
+.move-fire { display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.move-fire .bb-field { flex: none; white-space: nowrap; }
+.move-fire .bb-input { width: 72px; }
+.move-fire .fire-btn { flex: 1; touch-action: none; user-select: none; }
 .camera { padding: 6px; }
 .camera img { width: 100%; border-radius: 10px; display: block; background: #000; }
 .cam-wrap { position: relative; }

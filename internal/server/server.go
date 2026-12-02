@@ -224,6 +224,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/home", s.program("home", "Home", "$H"))
 	mux.HandleFunc("POST /api/unlock", s.program("unlock", "Unlock", "$X"))
 	mux.HandleFunc("POST /api/jog", s.jog)
+	mux.HandleFunc("POST /api/fire", s.fire)
+	mux.HandleFunc("POST /api/fire/off", s.simple(s.m.FireOff))
 	mux.HandleFunc("POST /api/jog/cancel", s.simple(s.m.JogCancel))
 	mux.HandleFunc("GET /api/camera/stream", s.cameraStream)
 	mux.HandleFunc("GET /api/camera/snapshot", s.cameraSnapshot)
@@ -599,11 +601,37 @@ func (s *Server) simple(f func() error) http.HandlerFunc {
 	}
 }
 
+// maxFirePercent caps the Fire button: enough to see the dot on the
+// material, far below what marks it.
+const maxFirePercent = 10
+
+// fire switches the laser on at a low power without moving. It switches itself
+// off unless the UI keeps calling it, see grbl.Machine.Fire.
+func (s *Server) fire(w http.ResponseWriter, r *http.Request) {
+	var req struct{ Power float64 } // percent of full power
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	if req.Power <= 0 || req.Power > maxFirePercent {
+		fail(w, 400, fmt.Errorf("fire power must be above 0 and at most %d %%", maxFirePercent))
+		return
+	}
+	if err := s.m.Fire(req.Power / 100); err != nil {
+		fail(w, 409, err)
+		return
+	}
+	writeJSON(w, s.m.Snapshot())
+}
+
 func (s *Server) jog(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		DX, DY float64
 		Feed   float64
 		X, Y   *float64 // absolute target instead of a step
+		// Continuous heads for the bed edge in the direction of DX/DY (their
+		// sign) until jog/cancel is called.
+		Continuous bool
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		fail(w, 400, err)
@@ -616,6 +644,37 @@ func (s *Server) jog(w http.ResponseWriter, r *http.Request) {
 	o := s.config().Origin
 	fx, fy := strings.HasSuffix(o, "right"), strings.HasPrefix(o, "back")
 	bw, bh := s.bed()
+	if req.X != nil && req.Y != nil && (*req.X < 0 || *req.X > bw || *req.Y < 0 || *req.Y > bh) {
+		fail(w, 400, fmt.Errorf("position must be inside the bed (%.0f × %.0f mm)", bw, bh))
+		return
+	}
+	if req.Continuous {
+		// Heading for the edge keeps the jog inside the soft limits.
+		var cmd string
+		for _, a := range []struct {
+			name string
+			d, e float64
+			flip bool
+		}{{"X", req.DX, bw, fx}, {"Y", req.DY, bh, fy}} {
+			if a.d == 0 {
+				continue
+			}
+			target := 0.0
+			if a.d > 0 {
+				target = a.e
+			}
+			if a.flip {
+				target = a.e - target
+			}
+			cmd += " " + a.name + n(target)
+		}
+		if cmd == "" {
+			fail(w, 400, errors.New("no direction"))
+			return
+		}
+		s.run(w, "jog", "Jog", []string{"$J=G90 G21" + cmd + " F" + n(req.Feed)})
+		return
+	}
 	if fx {
 		req.DX = -req.DX
 		if req.X != nil {

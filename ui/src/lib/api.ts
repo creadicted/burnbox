@@ -94,6 +94,7 @@ export type MachineState = {
   settings?: Record<string, string>
   program?: Progress
   homed: boolean
+  firing: boolean
 }
 
 export type Layer = { op: 'cut' | 'engrave'; paths: Point[][] }
@@ -145,7 +146,10 @@ export const api = {
   stop: () => call<MachineState>('POST', '/api/stop'),
   home: () => call<MachineState>('POST', '/api/home'),
   unlock: () => call<MachineState>('POST', '/api/unlock'),
-  jog: (j: { dx?: number; dy?: number; x?: number; y?: number; feed?: number }) => call<MachineState>('POST', '/api/jog', j),
+  jog: (j: { dx?: number; dy?: number; x?: number; y?: number; feed?: number; continuous?: boolean }) => call<MachineState>('POST', '/api/jog', j),
+  jogCancel: () => call<MachineState>('POST', '/api/jog/cancel'),
+  fire: (power: number) => call<MachineState>('POST', '/api/fire', { power }),
+  fireOff: () => call<MachineState>('POST', '/api/fire/off'),
   ports: () => call<{ ports: PortInfo[]; cameras: CameraDevice[] }>('GET', '/api/setup/ports'),
   connect: (port: string, baud: number) => call<{ port: string }>('POST', '/api/setup/connect', { port, baud }),
   previewCamera: (c: CameraConfig) => call<CameraConfig>('POST', '/api/setup/camera', c),
