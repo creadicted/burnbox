@@ -73,10 +73,10 @@ function usePrefs({ draft, setDraft }: FormProps) {
   return { p, set, num }
 }
 
-// Laid out like the bed on screen: top is the back of the machine, bottom the front.
+// Laid out like the bed on screen: back row on top, front row (camera side) below.
 const ORIGINS: { id: Origin; label: string }[][] = [
-  [{ id: 'back-left', label: 'Top left' }, { id: 'back-right', label: 'Top right' }],
-  [{ id: 'front-left', label: 'Bottom left' }, { id: 'front-right', label: 'Bottom right' }],
+  [{ id: 'back-left', label: 'Back left' }, { id: 'back-right', label: 'Back right' }],
+  [{ id: 'front-left', label: 'Front left' }, { id: 'front-right', label: 'Front right' }],
 ]
 
 function WorkArea({ draft, setDraft, machine }: FormProps & { machine: MachineState }) {
@@ -112,7 +112,7 @@ function WorkArea({ draft, setDraft, machine }: FormProps & { machine: MachineSt
         ))}
       </fieldset>
       <p className="muted small">
-        Top is the back of the machine, bottom the front (the camera side). The corner the head goes to when homed, and where machine coordinates start (they must grow into the bed from there).
+        The corner the head goes to when homed, and where machine coordinates start (they must grow into the bed from there).
         Burnbox always shows the bed with the front at the bottom and converts the coordinates it sends. Check with a small zone
         after changing this.
       </p>
