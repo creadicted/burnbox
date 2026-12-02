@@ -4,6 +4,7 @@ import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ImageSe
 import { burnInfo } from '../../lib/progress'
 import { useScheme } from '../../lib/scheme'
 import { Banner, Button, IconArrowsMove, IconMaximize, Toast } from '../../components'
+import { SettingsSheet, type SettingsTab } from '../settings/SettingsSheet'
 import { MaterialSheet } from '../materials/MaterialSheet'
 import { MachineSheet } from '../machine/MachineSheet'
 import { SettingsGuide, type GuideTab } from '../guide/SettingsGuide'
@@ -18,7 +19,7 @@ import { TopBar, type Step } from './TopBar'
 import { useLaser } from './useLaser'
 import './workspace.css'
 
-type Props = { cfg: ConfigResponse; machine: MachineState; onScreen: (s: 'device' | 'app') => void; onCfg: (c: ConfigResponse) => void }
+type Props = { cfg: ConfigResponse; machine: MachineState; onCfg: (c: ConfigResponse) => void }
 
 type ImageImport = { img: HTMLImageElement; name: string; opts: ImageSettings }
 type HistoryEntry = { offset: Point; design?: Design; preview?: string | null; image?: ImageImport | null }
@@ -30,7 +31,7 @@ const loadView = (): BedView => {
 }
 const scaleDesign = (d: Design, k: number): Design => ({ ...d, layers: d.layers.map((l) => ({ ...l, paths: l.paths.map((p) => p.map((q) => ({ x: q.x * k, y: q.y * k }))) })) })
 
-export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
+export function Workspace({ cfg, machine, onCfg }: Props) {
   const [scheme, toggleScheme] = useScheme()
   const [job, setJob] = useState<Job | null>(null)
   const [preview, setPreview] = useState<string | null>(() => localStorage.getItem('burnbox.preview'))
@@ -40,7 +41,8 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
   const [tool, setTool] = useState<Tool>('select')
   const [view, setViewState] = useState<BedView>(loadView)
   const [zone, setZone] = useState<Zone | null>(null)
-  const [sheet, setSheet] = useState<null | 'machine' | 'material' | 'guide'>(!cfg.setUp ? 'machine' : null)
+  const [sheet, setSheet] = useState<null | 'machine' | 'material' | 'guide' | 'settings'>(!cfg.setUp ? 'machine' : null)
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('device')
   const [guideTab, setGuideTab] = useState<GuideTab>('basics')
   const [guideSetting, setGuideSetting] = useState<string | undefined>()
   const [matOpen, setMatOpen] = useState(false)
@@ -305,10 +307,13 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
 
       {sheet === 'machine' && (
         <MachineSheet cfg={cfg} machine={machine} firstRun={!cfg.setUp} onClose={() => setSheet(null)} onSaved={onCfg}
-          onSettings={(k) => { setSheet(null); onScreen(k) }} onNotify={notify} />
+          onSettings={(k) => { setSettingsTab(k); setSheet('settings') }} onNotify={notify} />
       )}
       {sheet === 'material' && (
         <MaterialSheet cfg={cfg} running={running} onClose={() => setSheet(null)} onSaved={onCfg} onGuide={(t) => openGuide(t)} onNotify={notify} />
+      )}
+      {sheet === 'settings' && (
+        <SettingsSheet cfg={cfg} machine={machine} initialTab={settingsTab} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={(m) => notify(m)} />
       )}
       {sheet === 'guide' && (
         <SettingsGuide cfg={cfg} machine={machine} job={job} initialTab={guideTab} initialSetting={guideSetting} onClose={() => setSheet(null)} onCfg={onCfg}

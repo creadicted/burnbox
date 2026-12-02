@@ -12,10 +12,6 @@ The percent is `acked / total` G-code lines and the engrave/cut split and the "p
 `styles/base.css` imports Geist from fonts.googleapis.com. A Pi in a garage without internet falls back to the system font.
 - Draft: self-host Geist and Geist Mono (woff2 in `ui/public/fonts`, `@font-face`, no external request).
 
-### Device settings and Preferences are still the old pages
-They open from the Machine sheet and use the new tokens, but their layout is the old side menu.
-- **Needs refinement:** fold them into the Machine sheet (tabs?) or keep them as separate sheets? Decide which settings belong in the main flow (checklist, finish position, units) and which are rare.
-
 ### Pre-flight checks are not saved per material
 Ticks live for the session and reset on reconnect or a material change, as specified. The custom checklist from Device settings replaces the three default chips, without icons.
 - **Needs refinement:** should the default chips be configurable (names, how many), and should "Air on" be checked automatically from the preset's air assist?

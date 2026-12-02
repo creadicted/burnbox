@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The current version is 
 - Materials: nine seeded starting presets (`config.presets`, `activePreset`; an existing single preset is migrated), material picker, create your own, operations a material cannot do are switched off. `GET/POST/DELETE /api/presets`, `POST /api/presets/active`.
 - Per-job operation overrides (`POST /api/job/ops`) that regenerate the G-code and the estimate; designs now keep their raster data on the server and paths in burn order.
 - Machine sheet replaces the setup wizard: serial ports, simulator, disconnect (`POST /api/setup/disconnect`), controller checks with one-click `$32`/`$22` fixes (`POST /api/setup/grbl`, allowlisted), frame power and camera.
+- Device settings and Preferences are one Settings sheet laid out like the guide (tabs on top, sections on the left, Save at the bottom); the old full-page settings screens are gone.
 - Material has its own "Edit material" sheet (from the material picker): operations, air assist, line interval, overscan and a note.
 - Settings guide with basics (simulator for plywood), starting values, a test grid (`GET/POST /api/testgrid`, loaded as a normal job so Frame, Start and Stop apply) and a fix-it table.
 - Status bar with firmware, port, bed, live `S`, air and watching browsers (`watchers` in the state). Simulator now keeps `$` settings.
