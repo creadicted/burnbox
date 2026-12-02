@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type ConfigResponse, type Job, type MachineState, type Point, type Zone } from './api'
+import { Version } from './Version'
 import { MaterialCard } from './Material'
 import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ParsedSvg } from './importers'
 
@@ -80,6 +81,7 @@ export function Workspace({ cfg, machine, onSettings, onCfg }: Props) {
         <div className="brand"><span className="dot" />Burnbox</div>
         <StatusPill m={machine} />
         <span className="grow" />
+        <Version />
         <span className="muted small">{cfg.preset.name}</span>
         <button className="ghost small" onClick={onSettings}>Setup</button>
       </header>
@@ -106,7 +108,6 @@ export function Workspace({ cfg, machine, onSettings, onCfg }: Props) {
               {zone ? (
                 <>
                   <div className="muted small">{zone.w.toFixed(0)} × {zone.h.toFixed(0)} mm at {zone.x.toFixed(0)}, {zone.y.toFixed(0)}</div>
-                  <button className="primary" disabled={!machine.connected || running || alarm} onClick={() => act(() => api.zone(zone))}>Run zone</button>
                   <button className="ghost small" onClick={() => setZone(null)}>Clear</button>
                 </>
               ) : (
@@ -155,7 +156,11 @@ export function Workspace({ cfg, machine, onSettings, onCfg }: Props) {
                 )}
                 <div className="btns">
                   <button disabled={!canRun} onClick={() => act(api.frame)}>Frame</button>
-                  <button className="fire big" disabled={!canRun} onClick={() => setConfirmStart(true)}>Start</button>
+                  {tool === 'zone' && zone ? (
+                    <button className="primary big" disabled={!machine.connected || running || alarm} onClick={() => act(() => api.zone(zone))}>Run zone</button>
+                  ) : (
+                    <button className="fire big" disabled={!canRun} onClick={() => setConfirmStart(true)}>Start</button>
+                  )}
                 </div>
                 {running && <button className="danger" onClick={() => act(api.stop)}>Stop {prog?.kind}</button>}
               </>
@@ -300,6 +305,7 @@ function Camera({ cfg }: { cfg: ConfigResponse }) {
           ) : (
             <img ref={img} src={src} alt="laser camera" onError={() => setFailed(true)} />
           )}
+          {paused && <span className="cam-badge" aria-label="paused">⏸</span>}
           <button className="cam-btn" title={paused ? 'Resume camera' : 'Pause camera'} onClick={paused ? play : pause}>
             {paused ? '▶' : '⏸'}
           </button>

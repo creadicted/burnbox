@@ -2,27 +2,8 @@ import { useEffect, useState } from 'react'
 import { api, type ConfigResponse } from './api'
 import { Setup } from './Setup'
 import { useMachine } from './useMachine'
+import { Version } from './Version'
 import { Workspace } from './Workspace'
-
-function Version() {
-  const [latest, setLatest] = useState(__APP_VERSION__)
-  // A worker polls the server so a redeploy is noticed without a manual reload.
-  useEffect(() => {
-    const w = new Worker(new URL('./versionWorker.ts', import.meta.url), { type: 'module' })
-    w.onmessage = (e: MessageEvent<string>) => setLatest(e.data)
-    return () => w.terminate()
-  }, [])
-  const stale = latest !== __APP_VERSION__
-  return (
-    <footer className="app-version muted small">
-      Burnbox v{__APP_VERSION__}
-      {stale && <span className="warn"> · v{latest} available</span>}{' '}
-      <button className={stale ? 'small primary' : 'ghost small'} onClick={() => location.reload()}>
-        {stale ? 'Reload' : '⟳ Refresh'}
-      </button>
-    </footer>
-  )
-}
 
 export default function App() {
   const { state, online } = useMachine()
@@ -37,14 +18,13 @@ export default function App() {
     return (
       <>
         <Setup cfg={cfg} machine={state} onDone={(c) => { setCfg(c); setSetup(false) }} onCancel={cfg.setUp ? () => setSetup(false) : undefined} />
-        <Version />
+        <footer className="app-version"><Version /></footer>
       </>
     )
   return (
     <>
       {!online && <div className="banner danger">Lost the connection to Burnbox. Retrying…</div>}
       <Workspace cfg={cfg} machine={state} onSettings={() => setSetup(true)} onCfg={setCfg} />
-      <Version />
     </>
   )
 }
