@@ -53,6 +53,7 @@ type Config struct {
 	Preset       gcode.Preset   `json:"preset"`
 	Presets      []gcode.Preset `json:"presets"`
 	ActivePreset string         `json:"activePreset"`
+	SeedVersion  int            `json:"seedVersion"` // seeded materials already offered, see addNewSeeds
 }
 
 // UIConfig holds display and editing preferences of the web UI.

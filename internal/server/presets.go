@@ -31,6 +31,7 @@ func SeedPresets() []gcode.Preset {
 	}
 	return []gcode.Preset{
 		base("Plywood 3 mm", "Wood", "#c9a77a", true, false, "Mask with tape against smoke stains", op(100, 300, 2), op(35, 3000, 1), op(45, 6000, 1)),
+		base("Plywood 4 mm", "Wood", "#c6a275", true, false, "Between 3 and 6 mm: add a pass if the glue layer stops the beam", op(100, 200, 2), op(35, 3000, 1), op(45, 6000, 1)),
 		base("Plywood 6 mm", "Wood", "#c29d6e", true, false, "Glue layers can stop the beam: add a pass", op(100, 200, 3), op(35, 3000, 1), op(45, 6000, 1)),
 		base("Basswood 3 mm", "Wood", "#e2cda3", true, false, "Very even, good for first tests", op(100, 450, 1), op(25, 3000, 1), op(35, 6000, 1)),
 		base("MDF 3 mm", "Wood", "#a07e58", false, false, "Dusty smoke: air assist on", op(100, 250, 2), op(30, 3000, 1), op(40, 6000, 1)),
@@ -45,6 +46,7 @@ func SeedPresets() []gcode.Preset {
 // MigratePresets seeds the list on first start and folds the single preset of
 // older configs into it.
 func (c *Config) MigratePresets() {
+	defer c.addNewSeeds()
 	if len(c.Presets) == 0 {
 		c.Presets = SeedPresets()
 		if c.Preset.Name != "" {
@@ -71,6 +73,30 @@ func (c *Config) MigratePresets() {
 	}
 	c.ActivePreset = c.Presets[0].Name
 	c.Preset = c.Presets[0]
+}
+
+// seedVersion counts the releases that added seeded materials; newSeeds says
+// in which one each was added. Existing configs get the ones they have not seen
+// once, so a seed the user deleted does not come back on every start.
+const seedVersion = 2
+
+var newSeeds = map[string]int{"Plywood 4 mm": 2}
+
+func (c *Config) addNewSeeds() {
+	if c.SeedVersion >= seedVersion {
+		return
+	}
+	for _, sp := range SeedPresets() {
+		if newSeeds[sp.Name] <= c.SeedVersion || c.presetIndex(sp.Name) >= 0 {
+			continue
+		}
+		at := len(c.Presets)
+		if i := c.presetIndex("Plywood 3 mm"); i >= 0 && sp.Category == "Wood" {
+			at = i + 1
+		}
+		c.Presets = append(c.Presets[:at], append([]gcode.Preset{sp}, c.Presets[at:]...)...)
+	}
+	c.SeedVersion = seedVersion
 }
 
 func (c *Config) presetIndex(name string) int {
