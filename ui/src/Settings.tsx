@@ -73,11 +73,10 @@ function usePrefs({ draft, setDraft }: FormProps) {
   return { p, set, num }
 }
 
-const ORIGINS: { id: Origin; label: string }[] = [
-  { id: 'front-left', label: 'Front left (Ortur R2)' },
-  { id: 'front-right', label: 'Front right' },
-  { id: 'back-left', label: 'Back left' },
-  { id: 'back-right', label: 'Back right' },
+// Laid out like the bed on screen: top is the back of the machine, bottom the front.
+const ORIGINS: { id: Origin; label: string }[][] = [
+  [{ id: 'back-left', label: 'Top left' }, { id: 'back-right', label: 'Top right' }],
+  [{ id: 'front-left', label: 'Bottom left' }, { id: 'front-right', label: 'Bottom right' }],
 ]
 
 function WorkArea({ draft, setDraft, machine }: FormProps & { machine: MachineState }) {
@@ -99,14 +98,21 @@ function WorkArea({ draft, setDraft, machine }: FormProps & { machine: MachineSt
         <label>Width X (mm){size('bedWidth')}</label>
         <label>Height Y (mm){size('bedHeight')}</label>
       </div>
-      <label>
-        Origin: where the machine's X0 Y0 is
-        <select value={draft.origin ?? 'front-left'} onChange={(e) => setDraft({ ...draft, origin: e.target.value as Origin })}>
-          {ORIGINS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-        </select>
-      </label>
+      <fieldset className="origin">
+        <legend>Origin: where the machine's X0 Y0 is</legend>
+        {ORIGINS.map((row, i) => (
+          <div key={i} className="origin-row">
+            {row.map((o) => (
+              <label key={o.id} className="check">
+                <input type="radio" name="origin" checked={(draft.origin ?? 'front-left') === o.id} onChange={() => setDraft({ ...draft, origin: o.id })} />
+                {o.label}{o.id === 'front-left' && <span className="muted small"> (Ortur R2)</span>}
+              </label>
+            ))}
+          </div>
+        ))}
+      </fieldset>
       <p className="muted small">
-        The corner the head goes to when homed, and where machine coordinates start (they must grow into the bed from there).
+        Top is the back of the machine, bottom the front (the camera side). The corner the head goes to when homed, and where machine coordinates start (they must grow into the bed from there).
         Burnbox always shows the bed with the front at the bottom and converts the coordinates it sends. Check with a small zone
         after changing this.
       </p>
