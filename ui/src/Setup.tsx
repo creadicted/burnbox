@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type CameraDevice, type Config, type ConfigResponse, type MachineState, type Op, type PortInfo } from './api'
 
 type Props = { cfg: ConfigResponse; machine: MachineState; onDone: (c: ConfigResponse) => void; onCancel?: () => void }
@@ -61,6 +61,21 @@ export function Setup({ cfg, machine, onDone, onCancel }: Props) {
   )
 }
 
+// Remembers which devices were listed before, so a refresh can highlight new ones.
+function useFresh() {
+  const known = useRef<Set<string> | null>(null)
+  const [fresh, setFresh] = useState<Set<string>>(new Set())
+  const [note, setNote] = useState('')
+  const mark = (keys: string[]) => {
+    const prev = known.current
+    const added = prev ? keys.filter((k) => !prev.has(k)) : []
+    setFresh(new Set(added))
+    setNote(prev ? (added.length ? `${added.length} new found` : 'No new devices') : '')
+    known.current = new Set(keys)
+  }
+  return { fresh, note, mark }
+}
+
 type StepProps = { draft: Config; setDraft: (c: Config) => void }
 
 function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineState }) {
@@ -68,10 +83,11 @@ function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineS
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [scanning, setScanning] = useState(false)
+  const { fresh, note, mark } = useFresh()
   const refresh = () => {
     setScanning(true)
     setError('')
-    return api.ports().then((r) => setPorts(r.ports)).catch((e) => setError(e.message)).finally(() => setScanning(false))
+    return api.ports().then((r) => { setPorts(r.ports); mark(r.ports.map((p) => p.name)) }).catch((e) => setError(e.message)).finally(() => setScanning(false))
   }
   useEffect(() => { refresh() }, [])
 
@@ -94,6 +110,7 @@ function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineS
   const options: PortInfo[] = [...(ports ?? []), { name: 'sim', usb: false, likely: false, product: 'Simulator (no laser, for trying things out)' }]
 
   return (
+    <div className="split">
     <div>
       <p className="hint">
         Plug the R2 into this computer with its USB cable and switch it on. It speaks GRBL over a USB serial port.
@@ -101,15 +118,17 @@ function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineS
       <div className="row">
         <h3>Serial ports</h3>
         <span className="grow" />
+        {note && <span className={fresh.size ? 'ok small' : 'muted small'}>{note}</span>}
         <button className="small" disabled={scanning} onClick={refresh}>{scanning ? 'Scanning…' : '⟳ Refresh'}</button>
       </div>
       {ports === null && scanning && <p className="muted">Scanning…</p>}
       {ports?.length === 0 && <p className="muted">No USB serial port found. Check the cable and that the laser is on.</p>}
       <ul className="pick">
         {options.map((p) => (
-          <li key={p.name} className={selected === p.name ? 'sel' : ''}>
+          <li key={p.name} className={(selected === p.name ? 'sel' : '') + (fresh.has(p.name) ? ' fresh' : '')}>
             <div className="grow">
               <b>{p.name === 'sim' ? 'Simulator' : p.name}</b>
+              {fresh.has(p.name) && <span className="badge new">new</span>}
               {p.likely && <span className="badge ok">looks like a laser</span>}
               <div className="muted small">
                 {[p.product, p.vid && `USB ${p.vid}:${p.pid}`, p.serial].filter(Boolean).join(' · ')}
@@ -128,11 +147,12 @@ function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineS
         </select>
       </label>
       {error && <p className="error">{error}</p>}
-
-      {selected && (
-        <div className="detect">
+    </div>
+    <div className="detect">
           <h3>What the laser reports</h3>
-          {!live ? (
+          {!selected ? (
+            <p className="muted">Pick a serial port and connect. What the laser reports shows up here.</p>
+          ) : !live ? (
             <p className="muted">{machine.message || 'Waiting for the laser to answer…'}</p>
           ) : (
             <table>
@@ -147,8 +167,7 @@ function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineS
             </table>
           )}
           {live && s.$130 && <BedPreview w={+s.$130} h={+s.$131} x={machine.wpos[0]} y={machine.wpos[1]} />}
-        </div>
-      )}
+    </div>
     </div>
   )
 }
@@ -186,9 +205,10 @@ function CameraStep({ draft, setDraft }: StepProps) {
   const [stamp, setStamp] = useState(0)
   const [failed, setFailed] = useState(false)
   const [scanning, setScanning] = useState(false)
+  const { fresh, note, mark } = useFresh()
   const refresh = () => {
     setScanning(true)
-    return api.ports().then((r) => setCams(r.cameras)).catch(() => {}).finally(() => setScanning(false))
+    return api.ports().then((r) => { setCams(r.cameras); mark(r.cameras.map((c) => c.path)) }).catch(() => {}).finally(() => setScanning(false))
   }
   useEffect(() => { refresh() }, [])
   const cam = draft.camera ?? {}
@@ -199,6 +219,7 @@ function CameraStep({ draft, setDraft }: StepProps) {
     setStamp(Date.now())
   }
   return (
+    <div className="split">
     <div>
       <p className="hint">
         Pick the camera that watches the bed. A USB camera (the R2's built-in one, if it shows up over USB, or a webcam)
@@ -207,13 +228,15 @@ function CameraStep({ draft, setDraft }: StepProps) {
       <div className="row">
         <h3>Cameras</h3>
         <span className="grow" />
+        {note && <span className={fresh.size ? 'ok small' : 'muted small'}>{note}</span>}
         <button className="small" disabled={scanning} onClick={refresh}>{scanning ? 'Scanning…' : '⟳ Refresh'}</button>
       </div>
       <ul className="pick">
         {cams?.map((c) => (
-          <li key={c.path} className={cam.device === c.path ? 'sel' : ''}>
+          <li key={c.path} className={(cam.device === c.path ? 'sel' : '') + (fresh.has(c.path) ? ' fresh' : '')}>
             <div className="grow">
               <b>{c.name || c.path}</b>
+              {fresh.has(c.path) && <span className="badge new">new</span>}
               {c.usb && <span className="badge">USB</span>}
               <div className="muted small">{c.path}</div>
             </div>
@@ -234,15 +257,21 @@ function CameraStep({ draft, setDraft }: StepProps) {
           onChange={(e) => setDraft({ ...draft, camera: { ...cam, device: '', url: e.target.value } })}
         />
       </label>
-      {(cam.device || cam.url) && (
-        <div className="cam-preview">
+    </div>
+    <div className="cam-preview">
+      <h3>Preview</h3>
+      {!(cam.device || cam.url) ? (
+        <p className="muted">Pick a camera to see its picture here.</p>
+      ) : (
+        <>
           {failed ? (
             <p className="error">No picture. Check the device or URL (and that ffmpeg is installed for USB cameras).</p>
           ) : (
             <img key={stamp} src={cam.device ? `/api/camera/stream?t=${stamp}` : cam.url} onError={() => setFailed(true)} alt="camera preview" />
           )}
-        </div>
+        </>
       )}
+    </div>
     </div>
   )
 }
