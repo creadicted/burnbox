@@ -15,6 +15,15 @@ export type Preset = {
   travelSpeed: number
 }
 
+export type UIPrefs = {
+  speedUnit: 'mm/min' | 'mm/s'
+  gridContrast: 'low' | 'medium' | 'high'
+  gridSpace: number
+  gridSnap: number
+  clickTolerance: number
+  objectSnap: number
+}
+
 export type CameraConfig = { device?: string; url?: string; width?: number; height?: number; fps?: number }
 
 export type Config = {
@@ -22,6 +31,8 @@ export type Config = {
   serialPort: string
   baud: number
   laserWatts?: number
+  autoHome?: boolean
+  ui?: Partial<UIPrefs>
   bedWidth: number
   bedHeight: number
   camera: CameraConfig

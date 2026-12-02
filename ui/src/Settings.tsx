@@ -1,15 +1,18 @@
 import { useState } from 'react'
-import { api, type Config, type ConfigResponse, type MachineState } from './api'
+import { api, type Config, type ConfigResponse, type MachineState, type UIPrefs } from './api'
+import { prefsOf } from './prefs'
 import { CameraStep, LaserStep } from './Setup'
 
-const TABS = ['Laser', 'Camera'] as const
+const SECTIONS = ['Laser', 'Camera', 'Units & Grid'] as const
+type Section = (typeof SECTIONS)[number]
 
-// Settings for an already set-up laser: free navigation between sections,
-// one Save for everything. The first-run wizard lives in Setup.tsx.
+// Settings for an already set-up laser: a menu on the left, the selected
+// section on the right, one Save for everything. The first-run wizard lives
+// in Setup.tsx and only covers what is needed to get going.
 export function Settings({ cfg, machine, onDone, onCancel }: {
   cfg: ConfigResponse; machine: MachineState; onDone: (c: ConfigResponse) => void; onCancel: () => void
 }) {
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Laser')
+  const [section, setSection] = useState<Section>('Laser')
   const [draft, setDraft] = useState<Config>(cfg.config)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -24,24 +27,74 @@ export function Settings({ cfg, machine, onDone, onCancel }: {
   }
 
   return (
-    <div className="setup">
+    <div className="settings">
       <header className="setup-head">
         <h1>Settings</h1>
         <span className="grow" />
         <button className="ghost" onClick={onCancel}>{dirty ? 'Discard' : 'Close'}</button>
         <button className="primary" disabled={!dirty || saving || !draft.serialPort} onClick={save}>{saving ? 'Saving…' : 'Save'}</button>
       </header>
-      <ol className="steps">
-        {TABS.map((t) => (
-          <li key={t} className={`tab ${t === tab ? 'on' : ''}`} onClick={() => setTab(t)}>{t}</li>
-        ))}
-      </ol>
-      <section className="card setup-body">
-        {tab === 'Laser' && <LaserStep draft={draft} setDraft={setDraft} machine={machine} />}
-        {tab === 'Camera' && <CameraStep draft={draft} setDraft={setDraft} />}
-      </section>
-      {error && <p className="error">{error}</p>}
-      <p className="muted small">Material settings are in the Material card next to the bed.</p>
+      <div className="settings-body">
+        <nav className="settings-menu card">
+          {SECTIONS.map((s) => (
+            <button key={s} className={s === section ? 'on' : ''} onClick={() => setSection(s)}>{s}</button>
+          ))}
+          <p className="muted small">Material settings are in the Material card next to the bed.</p>
+        </nav>
+        <section className="card setup-body">
+          <h2>{section}</h2>
+          {section === 'Laser' && <LaserStep draft={draft} setDraft={setDraft} machine={machine} />}
+          {section === 'Camera' && <CameraStep draft={draft} setDraft={setDraft} />}
+          {section === 'Units & Grid' && <UnitsGrid draft={draft} setDraft={setDraft} />}
+          {error && <p className="error">{error}</p>}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function UnitsGrid({ draft, setDraft }: { draft: Config; setDraft: (c: Config) => void }) {
+  const p = prefsOf(draft)
+  const set = (patch: Partial<UIPrefs>) => setDraft({ ...draft, ui: { ...p, ...patch } })
+  const num = (key: 'gridSpace' | 'gridSnap' | 'clickTolerance' | 'objectSnap', min: number, max: number, step: number) => (
+    <input type="number" min={min} max={max} step={step} value={p[key]} onChange={(e) => set({ [key]: +e.target.value })} />
+  )
+  return (
+    <div className="form">
+      <label>
+        Speed units
+        <select value={p.speedUnit} onChange={(e) => set({ speedUnit: e.target.value as UIPrefs['speedUnit'] })}>
+          <option value="mm/min">mm/min (better for diode)</option>
+          <option value="mm/s">mm/sec (better for CO2 and galvo)</option>
+        </select>
+      </label>
+      <p className="muted small">Only changes how speeds are shown and typed. The laser always gets mm/min.</p>
+      <label>
+        Grid contrast
+        <select value={p.gridContrast} onChange={(e) => set({ gridContrast: e.target.value as UIPrefs['gridContrast'] })}>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+      </label>
+      <label>
+        Virtual grid space (mm)
+        {num('gridSpace', 1, 100, 1)}
+      </label>
+      <label>
+        Grid snap distance (mm)
+        {num('gridSnap', 0, 50, 0.5)}
+      </label>
+      <p className="muted small">Dragging a job or zone snaps to a grid line within this distance. 0 turns it off. At most half the grid space.</p>
+      <label>
+        Click selection tolerance (pixels)
+        {num('clickTolerance', 0, 50, 1)}
+      </label>
+      <label>
+        Object snap distance (pixels)
+        {num('objectSnap', 0, 50, 1)}
+      </label>
+      <p className="muted small">Snap to the bed edges, the zone and the job's edges within this distance on screen. 0 turns it off.</p>
     </div>
   )
 }

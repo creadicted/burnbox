@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { api, type Config, type ConfigResponse, type Op } from './api'
+import { api, type Config, type ConfigResponse, type Op, type UIPrefs } from './api'
+import { prefsOf, speedFromUnit, speedToUnit } from './prefs'
 
 type StepProps = { draft: Config; setDraft: (c: Config) => void }
 
@@ -18,14 +19,14 @@ export function MaterialCard({ cfg, disabled, onSaved }: { cfg: ConfigResponse; 
   return (
     <details className="card material">
       <summary><b>Material</b> <span className="muted small">{cfg.preset.name}</span></summary>
-      <MaterialForm draft={draft} setDraft={setDraft} />
+      <MaterialForm draft={draft} setDraft={setDraft} unit={prefsOf(cfg.config).speedUnit} />
       {error && <p className="error small">{error}</p>}
       <button className="primary" disabled={!dirty || saving || disabled} onClick={save}>{saving ? 'Saving…' : 'Save material'}</button>
     </details>
   )
 }
 
-function MaterialForm({ draft, setDraft }: StepProps) {
+function MaterialForm({ draft, setDraft, unit }: StepProps & { unit: UIPrefs['speedUnit'] }) {
   const p = draft.preset
   const setOp = (k: 'cut' | 'score' | 'engrave', op: Op) => setDraft({ ...draft, preset: { ...p, [k]: op } })
   return (
@@ -39,12 +40,12 @@ function MaterialForm({ draft, setDraft }: StepProps) {
       </label>
       <table className="ops">
         <thead>
-          <tr><th /><th>Power %</th><th>Speed mm/min</th><th>Passes</th></tr>
+          <tr><th /><th>Power %</th><th>Speed {unit}</th><th>Passes</th></tr>
         </thead>
         <tbody>
-          <OpRow label="Cut" sub="red lines in SVGs" op={p.cut} set={(o) => setOp('cut', o)} />
-          <OpRow label="Engrave lines" sub="other SVG lines" op={p.score} set={(o) => setOp('score', o)} />
-          <OpRow label="Engrave image" sub="photos, PNG, JPG" op={p.engrave} set={(o) => setOp('engrave', o)} />
+          <OpRow label="Cut" sub="red lines in SVGs" unit={unit} op={p.cut} set={(o) => setOp('cut', o)} />
+          <OpRow label="Engrave lines" sub="other SVG lines" unit={unit} op={p.score} set={(o) => setOp('score', o)} />
+          <OpRow label="Engrave image" sub="photos, PNG, JPG" unit={unit} op={p.engrave} set={(o) => setOp('engrave', o)} />
         </tbody>
       </table>
       <div className="grid2">
@@ -62,12 +63,13 @@ function MaterialForm({ draft, setDraft }: StepProps) {
   )
 }
 
-function OpRow({ label, sub, op, set }: { label: string; sub: string; op: Op; set: (o: Op) => void }) {
+function OpRow({ label, sub, op, set, unit }: { label: string; sub: string; op: Op; set: (o: Op) => void; unit: UIPrefs['speedUnit'] }) {
   return (
     <tr>
       <td><b>{label}</b><div className="muted small">{sub}</div></td>
       <td><input type="number" min={0} max={100} value={op.power} onChange={(e) => set({ ...op, power: +e.target.value })} /></td>
-      <td><input type="number" min={10} max={20000} step={50} value={op.speed} onChange={(e) => set({ ...op, speed: +e.target.value })} /></td>
+      <td><input type="number" min={unit === 'mm/s' ? 0.5 : 10} max={unit === 'mm/s' ? 330 : 20000} step={unit === 'mm/s' ? 0.5 : 50}
+        value={speedToUnit(op.speed, unit)} onChange={(e) => set({ ...op, speed: speedFromUnit(+e.target.value, unit) })} /></td>
       <td><input type="number" min={1} max={20} value={op.passes} onChange={(e) => set({ ...op, passes: +e.target.value })} /></td>
     </tr>
   )

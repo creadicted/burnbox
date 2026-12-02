@@ -156,6 +156,11 @@ export function LaserStep({ draft, setDraft, machine }: StepProps & { machine: M
           {[115200, 250000, 230400, 57600].map((b) => <option key={b}>{b}</option>)}
         </select>
       </label>
+      <label className="check">
+        <input type="checkbox" checked={!!draft.autoHome} onChange={(e) => setDraft({ ...draft, autoHome: e.target.checked })} />
+        Home automatically after connecting
+      </label>
+      <p className="muted small">Moves the head to the front-left corner as soon as the laser connects. Needs homing enabled ($22=1).</p>
       {error && <p className="error">{error}</p>}
     </div>
     <div className="detect">

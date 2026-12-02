@@ -82,6 +82,10 @@ func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, errors.New("passes must be at least 1"))
 		return
 	}
+	if err := cfg.UI.validate(); err != nil {
+		fail(w, 400, err)
+		return
+	}
 	b, _ := json.MarshalIndent(cfg, "", "  ")
 	if err := os.WriteFile(s.cfgPath, append(b, '\n'), 0o644); err != nil {
 		fail(w, 500, err)

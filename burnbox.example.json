@@ -4,6 +4,16 @@
   "baud": 115200,
   "bedWidth": 300,
   "bedHeight": 190,
+  "laserWatts": 20,
+  "autoHome": false,
+  "ui": {
+    "speedUnit": "mm/min",
+    "gridContrast": "medium",
+    "gridSpace": 10,
+    "gridSnap": 2,
+    "clickTolerance": 6,
+    "objectSnap": 8
+  },
   "camera": {},
   "frame": {
     "power": 1,

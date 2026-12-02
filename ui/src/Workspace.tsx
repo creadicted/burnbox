@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type ConfigResponse, type Job, type MachineState, type Point, type Zone } from './api'
+import { prefsOf, snapDelta } from './prefs'
 import { Version } from './Version'
 import { MaterialCard } from './Material'
 import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ParsedSvg } from './importers'
@@ -331,6 +332,7 @@ function Bed(props: {
 }) {
   const { cfg, job, preview, machine, locked, tool, zone, onZone, onMove, onFile } = props
   const W = cfg.bedWidth, H = cfg.bedHeight
+  const prefs = prefsOf(cfg.config)
   const svgRef = useRef<SVGSVGElement>(null)
   const [drag, setDrag] = useState<{ start: Point; from: Point } | null>(null)
   const [off, setOff] = useState<Point>(job?.offset ?? { x: 0, y: 0 })
@@ -347,8 +349,10 @@ function Bed(props: {
   const b = job?.analysis.bounds
   const pad = 12
   const grid = []
-  for (let x = 0; x <= W; x += 10) grid.push(<line key={'x' + x} x1={x} y1={0} x2={x} y2={H} className={x % 50 ? 'g1' : 'g5'} />)
-  for (let y = 0; y <= H; y += 10) grid.push(<line key={'y' + y} x1={0} y1={H - y} x2={W} y2={H - y} className={y % 50 ? 'g1' : 'g5'} />)
+  const gs = prefs.gridSpace
+  // every fifth line is a major line
+  for (let i = 0; i * gs <= W; i++) grid.push(<line key={'x' + i} x1={i * gs} y1={0} x2={i * gs} y2={H} className={i % 5 ? 'g1' : 'g5'} />)
+  for (let i = 0; i * gs <= H; i++) grid.push(<line key={'y' + i} x1={0} y1={H - i * gs} x2={W} y2={H - i * gs} className={i % 5 ? 'g1' : 'g5'} />)
 
   // Keep everything the head travels to (overscan included) on the bed.
   const clamp = (p: Point): Point => {
@@ -360,6 +364,31 @@ function Bed(props: {
     }
   }
 
+  // Screen pixels to bed millimetres, for the pixel-based tolerances.
+  const mmPerPx = () => (W + 2 * pad) / (svgRef.current?.getBoundingClientRect().width || W)
+  const objTol = () => prefs.objectSnap * mmPerPx()
+  // Edges other things snap to: the bed, the zone and (for the zone) the job.
+  const targets = (withJob: boolean) => {
+    const xs = [0, W], ys = [0, H]
+    if (zone) xs.push(zone.x, zone.x + zone.w), ys.push(zone.y, zone.y + zone.h)
+    if (withJob && b && !b.empty) xs.push(b.minX + off.x, b.maxX + off.x), ys.push(b.minY + off.y, b.maxY + off.y)
+    return { xs, ys }
+  }
+  const snapJob = (o: Point): Point => {
+    if (!b || b.empty) return o
+    const t = targets(false)
+    const dx = snapDelta([b.minX + o.x, b.maxX + o.x], gs, prefs.gridSnap, t.xs, objTol())
+    const dy = snapDelta([b.minY + o.y, b.maxY + o.y], gs, prefs.gridSnap, t.ys, objTol())
+    return { x: o.x + dx, y: o.y + dy }
+  }
+  const snapPoint = (p: Point): Point => {
+    const t = targets(true)
+    return inBed({
+      x: p.x + snapDelta([p.x], gs, prefs.gridSnap, t.xs, objTol()),
+      y: p.y + snapDelta([p.y], gs, prefs.gridSnap, t.ys, objTol()),
+    })
+  }
+
   const d = (pts: Point[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${(p.x + off.x).toFixed(2)},${(H - p.y - off.y).toFixed(2)}`).join('')
 
   return (
@@ -368,22 +397,22 @@ function Bed(props: {
       onDragLeave={() => setHover(false)}
       onDrop={(e) => { e.preventDefault(); setHover(false); const f = e.dataTransfer.files[0]; if (f) onFile(f) }}>
       <svg ref={svgRef} viewBox={`${-pad} ${-pad} ${W + 2 * pad} ${H + 2 * pad}`}
-        className={tool === 'zone' ? 'zoning' : ''}
+        className={`${tool === 'zone' ? 'zoning' : ''} contrast-${prefs.gridContrast}`}
         onPointerDown={(e) => {
           if (tool !== 'zone' || locked) return
           e.currentTarget.setPointerCapture(e.pointerId)
-          setZoneFrom(inBed(toBed(e)))
+          setZoneFrom(snapPoint(toBed(e)))
           onZone(null)
         }}
         onPointerMove={(e) => {
           if (zoneFrom) {
-            const p = inBed(toBed(e))
+            const p = snapPoint(toBed(e))
             onZone({ x: Math.min(zoneFrom.x, p.x), y: Math.min(zoneFrom.y, p.y), w: Math.abs(p.x - zoneFrom.x), h: Math.abs(p.y - zoneFrom.y) })
             return
           }
           if (!drag) return
           const p = toBed(e)
-          setOff(clamp({ x: drag.from.x + p.x - drag.start.x, y: drag.from.y + p.y - drag.start.y }))
+          setOff(clamp(snapJob({ x: drag.from.x + p.x - drag.start.x, y: drag.from.y + p.y - drag.start.y })))
         }}
         onPointerUp={() => {
           if (zoneFrom) { setZoneFrom(null); if (zone && (zone.w < 2 || zone.h < 2)) onZone(null); return }
@@ -405,6 +434,7 @@ function Bed(props: {
               ;(e.target as Element).setPointerCapture?.(e.pointerId)
               setDrag({ start: toBed(e), from: off })
             }}>
+            <rect className="hit" style={{ strokeWidth: prefs.clickTolerance * 2 }} x={b.minX + off.x} y={H - b.maxY - off.y} width={b.maxX - b.minX} height={b.maxY - b.minY} />
             <rect className="bbox" x={b.minX + off.x} y={H - b.maxY - off.y} width={b.maxX - b.minX} height={b.maxY - b.minY} />
             {job.design?.raster && (preview ? (
               <image href={preview} x={job.design.raster.x + off.x}

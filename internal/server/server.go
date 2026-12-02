@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"path"
 	"strings"
@@ -29,9 +30,37 @@ type Config struct {
 	LaserWatts int          `json:"laserWatts"` // 10 or 20 (Ortur R2 model); 0 means 20
 	BedWidth   float64      `json:"bedWidth"`   // mm; overridden by GRBL $130/$131 when available
 	BedHeight  float64      `json:"bedHeight"`
+	AutoHome   bool         `json:"autoHome"` // home once after connecting (needs homing enabled, $22=1)
+	UI         UIConfig     `json:"ui"`
 	Camera     CameraConfig `json:"camera"`
 	Frame      FrameConfig  `json:"frame"`
 	Preset     gcode.Preset `json:"preset"`
+}
+
+// UIConfig holds display and editing preferences of the web UI.
+type UIConfig struct {
+	SpeedUnit      string  `json:"speedUnit"`      // "mm/min" (diode) or "mm/s" (CO2, galvo); the controller always gets mm/min
+	GridContrast   string  `json:"gridContrast"`   // low, medium, high
+	GridSpace      float64 `json:"gridSpace"`      // mm between grid lines
+	GridSnap       float64 `json:"gridSnap"`       // mm: snap to grid lines within this distance, 0 = off
+	ClickTolerance float64 `json:"clickTolerance"` // px: how far from an object a click still grabs it
+	ObjectSnap     float64 `json:"objectSnap"`     // px: snap to bed edges and other objects within this distance, 0 = off
+}
+
+func (u UIConfig) validate() error {
+	switch {
+	case u.SpeedUnit != "mm/min" && u.SpeedUnit != "mm/s":
+		return errors.New("speed unit must be mm/min or mm/s")
+	case u.GridContrast != "low" && u.GridContrast != "medium" && u.GridContrast != "high":
+		return errors.New("grid contrast must be low, medium or high")
+	case u.GridSpace < 1 || u.GridSpace > 100:
+		return errors.New("grid space must be 1 to 100 mm")
+	case u.GridSnap < 0 || u.GridSnap > u.GridSpace/2+0.001:
+		return errors.New("grid snap must be between 0 and half the grid space")
+	case u.ClickTolerance < 0 || u.ClickTolerance > 50 || u.ObjectSnap < 0 || u.ObjectSnap > 50:
+		return errors.New("tolerances must be 0 to 50 px")
+	}
+	return nil
 }
 
 type FrameConfig struct {
@@ -47,6 +76,7 @@ func DefaultConfig() Config {
 		LaserWatts: 20,
 		BedWidth:   300, // Ortur R2 20W: 300 × 190 mm (10W: 300 × 210)
 		BedHeight:  190,
+		UI:         UIConfig{SpeedUnit: "mm/min", GridContrast: "medium", GridSpace: 10, GridSnap: 2, ClickTolerance: 6, ObjectSnap: 8},
 		Frame:      FrameConfig{Power: 1, Speed: 3000},
 		Preset: gcode.Preset{
 			Name:         "Plywood 3 mm",
@@ -87,7 +117,33 @@ type Server struct {
 }
 
 func New(cfg Config, cfgPath string, m *grbl.Machine) *Server {
-	return &Server{cfg: cfg, cfgPath: cfgPath, m: m, cam: newCamera(cfg.Camera)}
+	s := &Server{cfg: cfg, cfgPath: cfgPath, m: m, cam: newCamera(cfg.Camera)}
+	go s.autoHome()
+	return s
+}
+
+// autoHome homes once per connection when enabled. It waits until the
+// controller has reported its settings, so it knows homing is switched on.
+func (s *Server) autoHome() {
+	ch, unsub := s.m.Subscribe()
+	defer unsub()
+	tried := false
+	for st := range ch {
+		if !st.Connected {
+			tried = false
+			continue
+		}
+		if tried || st.Homed || st.Program != nil && st.Program.Running || st.Settings["$22"] != "1" || st.Status == "Unknown" {
+			continue
+		}
+		if !s.config().AutoHome {
+			continue
+		}
+		tried = true
+		if err := s.m.Start("home", "Home", []string{"$H"}); err != nil {
+			log.Printf("auto home: %v", err)
+		}
+	}
 }
 
 func (s *Server) config() Config {
