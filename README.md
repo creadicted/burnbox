@@ -9,7 +9,7 @@ No layer tables, no 200 options.
 
 ## What it does
 
-- **Device settings** (laser, model, auto-home on connect, camera, work area and origin corner) and **Settings** (units, grid, snapping, arrow-key move increments, camera view), each with a menu on the left.
+- **Device settings** (laser, model, auto-home on connect, basic settings such as job checklist, return to finish position, continuous framing, M7/M8 air assist and fast whitespace scan, camera, work area and origin corner) and **Settings** (units, grid, snapping, arrow-key move increments, camera view), each with a menu on the left.
 - **Setup wizard**: finds the laser's USB serial port, connects, and shows what the
   controller reports (firmware, work area `$130/$131`, max power `$30`, laser mode `$32`,
   homing `$22`). Then pick a camera.

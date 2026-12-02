@@ -72,3 +72,35 @@ func TestMirror(t *testing.T) {
 		t.Error("no mirror should return input")
 	}
 }
+
+func TestAirAssistCommand(t *testing.T) {
+	d := Design{Layers: []Layer{{Op: "cut", Paths: [][]Point{{{0, 0}, {10, 0}}}}}}
+	for cmd, want := range map[string]string{"": "M8", "M8": "M8", "M7": "M7"} {
+		p := Preset{Cut: Op{Power: 50, Speed: 300, Passes: 1}, Score: Op{Passes: 1}, Engrave: Op{Passes: 1}, MaxS: 1000, AirAssist: true, AirAssistCmd: cmd}
+		out, err := Generate(d, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.Join(out, "\n"), "\n"+want) {
+			t.Errorf("cmd %q: want %s in %v", cmd, want, out)
+		}
+	}
+}
+
+func TestWhitespaceSpeed(t *testing.T) {
+	r := &Raster{Width: 3, Height: 1, PixelSize: 1, Data: []byte{255, 0, 255}}
+	p := Preset{Engrave: Op{Power: 50, Speed: 1000, Passes: 1}, MaxS: 1000, WhitespaceSpeed: 5000}
+	out, err := Generate(Design{Raster: r}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.Join(out, "\n")
+	if !strings.Contains(s, "S0 F5000") || !strings.Contains(s, "F1000") {
+		t.Errorf("expected fast blank runs and engrave speed restored:\n%s", s)
+	}
+	p.WhitespaceSpeed = 0
+	out, _ = Generate(Design{Raster: r}, p)
+	if strings.Contains(strings.Join(out, "\n"), "F5000") {
+		t.Error("whitespace speed should be off")
+	}
+}

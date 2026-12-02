@@ -102,6 +102,10 @@ func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err)
 		return
 	}
+	if err := cfg.validateDevice(); err != nil {
+		fail(w, 400, err)
+		return
+	}
 	b, _ := json.MarshalIndent(cfg, "", "  ")
 	if err := os.WriteFile(s.cfgPath, append(b, '\n'), 0o644); err != nil {
 		fail(w, 500, err)
@@ -118,4 +122,36 @@ func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.cam.configure(cfg.Camera)
 	s.getConfig(w, r)
+}
+
+func (c *Config) validateDevice() error {
+	if c.AirAssistCmd == "" {
+		c.AirAssistCmd = "M8"
+	}
+	if c.AirAssistCmd != "M7" && c.AirAssistCmd != "M8" {
+		return errors.New("air assist command must be M7 or M8")
+	}
+	if c.WhitespaceSpeed < 0 || c.WhitespaceSpeed > 60000 {
+		return errors.New("fast whitespace speed must be 0 to 60000 mm/min")
+	}
+	items := []string{}
+	for _, it := range c.Checklist.Items {
+		if it = strings.TrimSpace(it); it != "" {
+			if len(it) > 120 {
+				return errors.New("checklist items must be at most 120 characters")
+			}
+			items = append(items, it)
+		}
+	}
+	if len(items) > 20 {
+		return errors.New("checklist can have at most 20 items")
+	}
+	c.Checklist.Items = items
+	if c.Finish.X < 0 || c.Finish.Y < 0 || c.Finish.X > 2000 || c.Finish.Y > 2000 {
+		return errors.New("finish position must be 0 to 2000 mm")
+	}
+	if c.Frame.Power < 0 || c.Frame.Power > 100 || c.Frame.Speed < 1 || c.Frame.Speed > 60000 {
+		return errors.New("frame power must be 0 to 100 % and speed 1 to 60000 mm/min")
+	}
+	return nil
 }

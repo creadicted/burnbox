@@ -25,6 +25,16 @@ type Preset struct {
 	AirAssist    bool    `json:"airAssist"`    // switch M8/M9
 	MaxS         float64 `json:"maxS"`         // GRBL $30, S value for 100 %
 	TravelSpeed  float64 `json:"travelSpeed"`  // mm/min, for estimates
+	// Device settings filled in at runtime, not part of the saved material.
+	AirAssistCmd    string  `json:"-"` // "M7" or "M8" (default)
+	WhitespaceSpeed float64 `json:"-"` // mm/min through blank raster runs when faster than the engrave speed, 0 = off
+}
+
+func (p Preset) airOn() string {
+	if p.AirAssistCmd == "M7" {
+		return "M7"
+	}
+	return "M8"
 }
 
 // Layer is a set of vector paths for one operation, in mm with Y up.
@@ -65,7 +75,7 @@ func Generate(d Design, p Preset) ([]string, error) {
 	}
 	out := []string{"G21", "G90", "M5", "G0 F" + Num(p.TravelSpeed)}
 	if p.AirAssist {
-		out = append(out, "M8")
+		out = append(out, p.airOn())
 	}
 	empty := true
 	if r := d.Raster; r != nil && r.Width > 0 && r.Height > 0 {
@@ -119,6 +129,20 @@ func Generate(d Design, p Preset) ([]string, error) {
 	return Clean(strings.Join(out, "\n")), nil
 }
 
+// rasterRun is one constant-power run of a raster line. Blank runs go at the
+// whitespace speed when that is faster than the engrave speed; the next
+// burning run switches back (the engrave speed is re-sent after each blank).
+func (p Preset) rasterRun(op Op, x string, v byte) string {
+	fast := p.WhitespaceSpeed > op.Speed
+	switch {
+	case v == 0 && fast:
+		return "G1 " + x + " S0 F" + Num(p.WhitespaceSpeed)
+	case fast:
+		return "G1 " + x + " S" + p.s(op, float64(v)/255) + " F" + Num(op.Speed)
+	}
+	return "G1 " + x + " S" + p.s(op, float64(v)/255)
+}
+
 func raster(r *Raster, p Preset) []string {
 	px := r.PixelSize
 	if px <= 0 {
@@ -150,7 +174,7 @@ func raster(r *Raster, p Preset) []string {
 				for j <= last && line[j] == line[i] {
 					j++
 				}
-				out = append(out, "G1 X"+Num(x(j))+" S"+p.s(op, float64(line[i])/255))
+				out = append(out, p.rasterRun(op, "X"+Num(x(j)), line[i]))
 				i = j
 			}
 			out = append(out, "G1 X"+Num(x(last+1)+p.Overscan)+" S0")
@@ -161,7 +185,7 @@ func raster(r *Raster, p Preset) []string {
 				for j >= first && line[j] == line[i] {
 					j--
 				}
-				out = append(out, "G1 X"+Num(x(j+1))+" S"+p.s(op, float64(line[i])/255))
+				out = append(out, p.rasterRun(op, "X"+Num(x(j+1)), line[i]))
 				i = j
 			}
 			out = append(out, "G1 X"+Num(x(first)-p.Overscan)+" S0")

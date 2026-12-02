@@ -5,7 +5,9 @@ import { CameraStep, LaserStep } from './Setup'
 
 // Device settings describe the hardware (laser, camera); Settings are
 // preferences of the app itself.
-const DEVICE = ['Laser', 'Camera', 'Work area'] as const
+const DEVICE = ['Laser', 'Basic settings', 'Job checklist', 'Camera', 'Work area'] as const
+// Menu entries shown indented under the entry above them.
+const SUB: readonly string[] = ['Job checklist']
 const APP = ['Units & Grid', 'Snapping', 'Move increments', 'Camera view'] as const
 type Section = (typeof DEVICE)[number] | (typeof APP)[number]
 
@@ -41,13 +43,15 @@ export function Settings({ kind, cfg, machine, onDone, onCancel }: {
       <div className="settings-body">
         <nav className="settings-menu card">
           {sections.map((s) => (
-            <button key={s} className={s === section ? 'on' : ''} onClick={() => setSection(s)}>{s}</button>
+            <button key={s} className={(s === section ? 'on' : '') + (SUB.includes(s) ? ' sub' : '')} onClick={() => setSection(s)}>{s}</button>
           ))}
           {kind === 'app' && <p className="muted small">Material settings are in the Material card next to the bed.</p>}
         </nav>
         <section className="card setup-body">
           <h2>{section}</h2>
           {section === 'Laser' && <LaserStep draft={draft} setDraft={setDraft} machine={machine} />}
+          {section === 'Basic settings' && <BasicSettings draft={draft} setDraft={setDraft} />}
+          {section === 'Job checklist' && <JobChecklist draft={draft} setDraft={setDraft} />}
           {section === 'Camera' && <CameraStep draft={draft} setDraft={setDraft} />}
           {section === 'Work area' && <WorkArea draft={draft} setDraft={setDraft} machine={machine} />}
           {section === 'Units & Grid' && <UnitsGrid draft={draft} setDraft={setDraft} />}
@@ -215,6 +219,80 @@ function CameraView(props: FormProps) {
         <input type="checkbox" checked={p.cameraRotate} onChange={(e) => set({ cameraRotate: e.target.checked })} />
         Rotate the camera image 90 degrees
       </label>
+    </div>
+  )
+}
+
+function BasicSettings({ draft, setDraft }: FormProps) {
+  const set = (patch: Partial<Config>) => setDraft({ ...draft, ...patch })
+  const fin = draft.finish ?? { enabled: false, x: 0, y: 0 }
+  const frame = draft.frame
+  return (
+    <div className="form">
+      <h3>Job</h3>
+      <label className="check">
+        <input type="checkbox" checked={fin.enabled} onChange={(e) => set({ finish: { ...fin, enabled: e.target.checked } })} />
+        Return to finish position after a job
+      </label>
+      <div className="grid2">
+        <label>X (mm)<input type="number" min={0} step={1} disabled={!fin.enabled} value={fin.x} onChange={(e) => set({ finish: { ...fin, x: +e.target.value } })} /></label>
+        <label>Y (mm)<input type="number" min={0} step={1} disabled={!fin.enabled} value={fin.y} onChange={(e) => set({ finish: { ...fin, y: +e.target.value } })} /></label>
+      </div>
+      <p className="muted small">Bed position with the front-left corner as 0, 0. A job is refused if this is outside the bed.</p>
+
+      <h3>Framing</h3>
+      <label className="check">
+        <input type="checkbox" checked={!!draft.frameContinuous} onChange={(e) => set({ frameContinuous: e.target.checked })} />
+        Frame continuously
+      </label>
+      <p className="muted small">Traces the outline over and over (up to 100 laps) until you press Stop. Handy for placing material.</p>
+      <div className="grid2">
+        <label>Laser power while framing (%)
+          <input type="number" min={0} max={100} step={0.5} value={frame.power} onChange={(e) => set({ frame: { ...frame, power: +e.target.value } })} />
+        </label>
+        <label>Frame speed (mm/min)
+          <input type="number" min={1} max={60000} step={100} value={frame.speed} onChange={(e) => set({ frame: { ...frame, speed: +e.target.value } })} />
+        </label>
+      </div>
+      <p className="warn small">The laser is on while the head traces the outline. Use a very low power (about 1 %) so the dot is visible, or 0 % to move the head with the laser off.</p>
+
+      <h3>G-code</h3>
+      <fieldset className="origin">
+        <legend>Air assist command</legend>
+        <div className="origin-row">
+          {(['M7', 'M8'] as const).map((c) => (
+            <label key={c} className="check">
+              <input type="radio" name="air" checked={(draft.airAssistCmd ?? 'M8') === c} onChange={() => set({ airAssistCmd: c })} />
+              {c}{c === 'M8' && <span className="muted small"> (default, flood coolant)</span>}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <p className="muted small">Which command switches the air pump on. Whether air assist is used at all is in the Material card.</p>
+      <label>
+        Fast whitespace scan (mm/min, 0 = off)
+        <input type="number" min={0} max={60000} step={500} value={draft.whitespaceSpeed ?? 0} onChange={(e) => set({ whitespaceSpeed: +e.target.value })} />
+      </label>
+      <p className="muted small">Speed through blank stretches of an image engrave, when faster than the engrave speed. Saves time on images with big empty areas.</p>
+    </div>
+  )
+}
+
+function JobChecklist({ draft, setDraft }: FormProps) {
+  const set = (patch: Partial<Config>) => setDraft({ ...draft, ...patch })
+  const cl = draft.checklist ?? { enabled: false, items: [] }
+  return (
+    <div className="form">
+      <label className="check">
+        <input type="checkbox" checked={cl.enabled} onChange={(e) => set({ checklist: { ...cl, enabled: e.target.checked } })} />
+        Enable job checklist
+      </label>
+      <label>
+        Checklist (one item per line)
+        <textarea rows={5} disabled={!cl.enabled} value={cl.items.join('\n')}
+          onChange={(e) => set({ checklist: { ...cl, items: e.target.value.split('\n') } })} />
+      </label>
+      <p className="muted small">Every item must be ticked before Start is enabled, e.g. exhaust fan on, glasses on.</p>
     </div>
   )
 }
