@@ -1,0 +1,18 @@
+[Unit]
+Description=Burnbox laser control
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+# dialout gives access to /dev/ttyUSB*, video to /dev/video*
+SupplementaryGroups=dialout video
+WorkingDirectory=/opt/burnbox
+ExecStart=/opt/burnbox/burnbox -config /opt/burnbox/burnbox.json
+Restart=on-failure
+# On shutdown burnbox stops a running job before exiting.
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

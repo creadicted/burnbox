@@ -1,0 +1,6 @@
+/burnbox
+/burnbox-*
+/burnbox.json
+ui/node_modules
+internal/server/dist/*
+!internal/server/dist/.gitkeep

@@ -1,0 +1,120 @@
+export type Point = { x: number; y: number }
+export type Bounds = { minX: number; minY: number; maxX: number; maxY: number; empty: boolean }
+
+export type Op = { power: number; speed: number; passes: number }
+export type Preset = {
+  name: string
+  cut: Op
+  score: Op
+  engrave: Op
+  lineInterval: number
+  overscan: number
+  airAssist: boolean
+  maxS: number
+  travelSpeed: number
+}
+
+export type CameraConfig = { device?: string; url?: string; width?: number; height?: number; fps?: number }
+
+export type Config = {
+  listen: string
+  serialPort: string
+  baud: number
+  bedWidth: number
+  bedHeight: number
+  camera: CameraConfig
+  frame: { power: number; speed: number }
+  preset: Preset
+}
+
+export type ConfigResponse = {
+  setUp: boolean
+  config: Config
+  bedWidth: number
+  bedHeight: number
+  preset: Preset
+  warnings: string[]
+}
+
+export type Progress = {
+  kind: string
+  name: string
+  total: number
+  sent: number
+  acked: number
+  running: boolean
+  paused: boolean
+  error?: string
+  startedAt: string
+  finishedAt?: string
+}
+
+export type MachineState = {
+  connected: boolean
+  port: string
+  status: string
+  mpos: [number, number, number]
+  wpos: [number, number, number]
+  feed: number
+  spindle: number
+  alarm?: string
+  message?: string
+  version?: string
+  settings?: Record<string, string>
+  program?: Progress
+}
+
+export type Layer = { op: 'cut' | 'engrave'; paths: Point[][] }
+export type Raster = { x: number; y: number; width: number; height: number; pixelSize: number; data: string }
+export type Design = { name: string; layers: Layer[]; raster?: Raster }
+
+export type Job = {
+  name: string
+  source: 'design' | 'gcode'
+  design?: Design
+  analysis: {
+    cuts: Point[][] | null
+    bounds: Bounds
+    extent: Bounds
+    cutLength: number
+    estSeconds: number
+    lines: number
+  }
+  offset: Point
+}
+
+export type PortInfo = { name: string; usb: boolean; vid?: string; pid?: string; product?: string; serial?: string; likely: boolean }
+export type CameraDevice = { path: string; name: string; usb: boolean }
+
+async function call<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: body !== undefined && !raw ? { 'Content-Type': 'application/json' } : undefined,
+    body: body === undefined ? undefined : raw ? (body as BodyInit) : JSON.stringify(body),
+  })
+  const text = await res.text()
+  const data = text ? JSON.parse(text) : null
+  if (!res.ok) throw new Error(data?.error ?? res.statusText)
+  return data as T
+}
+
+export const api = {
+  config: () => call<ConfigResponse>('GET', '/api/config'),
+  job: () => call<Job | null>('GET', '/api/job'),
+  clearJob: () => call<null>('DELETE', '/api/job'),
+  uploadDesign: (d: Design) => call<Job>('POST', '/api/job/design', d),
+  uploadGcode: (name: string, text: string) => call<Job>('POST', `/api/job/gcode?name=${encodeURIComponent(name)}`, text, true),
+  setOffset: (p: Point) => call<Job>('POST', '/api/job/offset', p),
+  frame: () => call<MachineState>('POST', '/api/frame'),
+  start: () => call<MachineState>('POST', '/api/start'),
+  pause: () => call<MachineState>('POST', '/api/pause'),
+  resume: () => call<MachineState>('POST', '/api/resume'),
+  stop: () => call<MachineState>('POST', '/api/stop'),
+  home: () => call<MachineState>('POST', '/api/home'),
+  unlock: () => call<MachineState>('POST', '/api/unlock'),
+  jog: (j: { dx?: number; dy?: number; x?: number; y?: number; feed?: number }) => call<MachineState>('POST', '/api/jog', j),
+  ports: () => call<{ ports: PortInfo[]; cameras: CameraDevice[] }>('GET', '/api/setup/ports'),
+  connect: (port: string, baud: number) => call<{ port: string }>('POST', '/api/setup/connect', { port, baud }),
+  previewCamera: (c: CameraConfig) => call<CameraConfig>('POST', '/api/setup/camera', c),
+  saveSetup: (c: Config) => call<ConfigResponse>('POST', '/api/setup', c),
+}

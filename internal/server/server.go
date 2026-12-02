@@ -1,0 +1,418 @@
+// Package server exposes the laser over HTTP and serves the web UI.
+package server
+
+import (
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"path"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/konrad/burnbox/internal/gcode"
+	"github.com/konrad/burnbox/internal/grbl"
+)
+
+//go:embed all:dist
+var dist embed.FS
+
+// Config is read from burnbox.json.
+type Config struct {
+	Listen     string       `json:"listen"`
+	SerialPort string       `json:"serialPort"` // "auto", "/dev/ttyUSB0", ...
+	Baud       int          `json:"baud"`
+	BedWidth   float64      `json:"bedWidth"` // mm; overridden by GRBL $130/$131 when available
+	BedHeight  float64      `json:"bedHeight"`
+	Camera     CameraConfig `json:"camera"`
+	Frame      FrameConfig  `json:"frame"`
+	Preset     gcode.Preset `json:"preset"`
+}
+
+type FrameConfig struct {
+	Power float64 `json:"power"` // percent; 0 moves the head with the laser off
+	Speed float64 `json:"speed"` // mm/min
+}
+
+func DefaultConfig() Config {
+	return Config{
+		Listen:     ":8080",
+		SerialPort: "", // empty until the setup flow picks one
+		Baud:       115200,
+		BedWidth:   300, // Ortur R2 20W: 300 × 190 mm
+		BedHeight:  190,
+		Frame:      FrameConfig{Power: 1, Speed: 3000},
+		Preset: gcode.Preset{
+			Name:         "Plywood 3 mm",
+			Cut:          gcode.Op{Power: 100, Speed: 300, Passes: 2},
+			Score:        gcode.Op{Power: 30, Speed: 1500, Passes: 1},
+			Engrave:      gcode.Op{Power: 35, Speed: 3000, Passes: 1},
+			LineInterval: 0.1,
+			Overscan:     3,
+			AirAssist:    true,
+			MaxS:         1000,
+			TravelSpeed:  6000,
+		},
+	}
+}
+
+// Job is the loaded design, kept in design coordinates; Offset moves it on the bed.
+type Job struct {
+	Name     string         `json:"name"`
+	Source   string         `json:"source"` // design or gcode
+	Design   *gcode.Design  `json:"design,omitempty"`
+	Analysis gcode.Analysis `json:"analysis"`
+	Offset   gcode.Point    `json:"offset"`
+	lines    []string
+}
+
+type Server struct {
+	cfgPath string
+	cfgMu   sync.Mutex
+	cfg     Config
+	m       *grbl.Machine
+	cam     *camera
+
+	mu  sync.Mutex
+	job *Job
+}
+
+func New(cfg Config, cfgPath string, m *grbl.Machine) *Server {
+	return &Server{cfg: cfg, cfgPath: cfgPath, m: m, cam: newCamera(cfg.Camera)}
+}
+
+func (s *Server) config() Config {
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
+	return s.cfg
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/config", s.getConfig)
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.m.Snapshot()) })
+	mux.HandleFunc("GET /api/events", s.events)
+	mux.HandleFunc("GET /api/job", s.getJob)
+	mux.HandleFunc("DELETE /api/job", s.clearJob)
+	mux.HandleFunc("POST /api/job/design", s.postDesign)
+	mux.HandleFunc("POST /api/job/gcode", s.postGcode)
+	mux.HandleFunc("GET /api/job/gcode", s.getGcode)
+	mux.HandleFunc("POST /api/job/offset", s.postOffset)
+	mux.HandleFunc("POST /api/frame", s.frame)
+	mux.HandleFunc("POST /api/start", s.start)
+	mux.HandleFunc("POST /api/pause", s.simple(s.m.Pause))
+	mux.HandleFunc("POST /api/resume", s.simple(s.m.Resume))
+	mux.HandleFunc("POST /api/stop", s.simple(s.m.Stop))
+	mux.HandleFunc("POST /api/home", s.program("home", "Home", "$H"))
+	mux.HandleFunc("POST /api/unlock", s.program("unlock", "Unlock", "$X"))
+	mux.HandleFunc("POST /api/jog", s.jog)
+	mux.HandleFunc("POST /api/jog/cancel", s.simple(s.m.JogCancel))
+	mux.HandleFunc("GET /api/camera/stream", s.cameraStream)
+	mux.HandleFunc("GET /api/camera/snapshot", s.cameraSnapshot)
+	mux.HandleFunc("GET /api/setup/ports", s.setupPorts)
+	mux.HandleFunc("POST /api/setup/connect", s.setupConnect)
+	mux.HandleFunc("POST /api/setup/camera", s.setupCamera)
+	mux.HandleFunc("POST /api/setup", s.setupSave)
+
+	ui, _ := fs.Sub(dist, "dist")
+	files := http.FileServerFS(ui)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := fs.Stat(ui, strings.TrimPrefix(path.Clean(r.URL.Path), "/")); err != nil || r.URL.Path == "/" {
+			r.URL.Path = "/" // single page app
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		files.ServeHTTP(w, r)
+	})
+	return mux
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, code int, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+}
+
+func (s *Server) bed() (float64, float64) {
+	cfg := s.config()
+	w, h := cfg.BedWidth, cfg.BedHeight
+	if v, ok := s.m.Setting("$130"); ok && v > 0 {
+		w = v
+	}
+	if v, ok := s.m.Setting("$131"); ok && v > 0 {
+		h = v
+	}
+	return w, h
+}
+
+func (s *Server) preset() gcode.Preset {
+	p := s.config().Preset
+	if v, ok := s.m.Setting("$30"); ok && v > 0 {
+		p.MaxS = v
+	}
+	return p
+}
+
+func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
+	bw, bh := s.bed()
+	warnings := []string{}
+	if v, ok := s.m.Setting("$32"); ok && v != 1 {
+		warnings = append(warnings, "Laser mode ($32) is off on the controller. Run $32=1 before cutting.")
+	}
+	cfg := s.config()
+	writeJSON(w, map[string]any{
+		"setUp":     cfg.SerialPort != "",
+		"config":    cfg,
+		"bedWidth":  bw,
+		"bedHeight": bh,
+		"preset":    s.preset(),
+		"warnings":  warnings,
+	})
+}
+
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		fail(w, 500, errors.New("streaming unsupported"))
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Accel-Buffering", "no")
+	ch, unsub := s.m.Subscribe()
+	defer unsub()
+	send := func(st grbl.State) {
+		b, _ := json.Marshal(st)
+		fmt.Fprintf(w, "data: %s\n\n", b)
+		fl.Flush()
+	}
+	send(s.m.Snapshot())
+	ping := time.NewTicker(15 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case st := <-ch:
+			send(st)
+		case <-ping.C:
+			fmt.Fprint(w, ": ping\n\n")
+			fl.Flush()
+		}
+	}
+}
+
+func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.job == nil {
+		writeJSON(w, nil)
+		return
+	}
+	writeJSON(w, s.job)
+}
+
+func (s *Server) clearJob(w http.ResponseWriter, r *http.Request) {
+	if s.m.Busy() {
+		fail(w, 409, errors.New("laser is busy"))
+		return
+	}
+	s.mu.Lock()
+	s.job = nil
+	s.mu.Unlock()
+	writeJSON(w, nil)
+}
+
+func (s *Server) setJob(w http.ResponseWriter, j *Job) {
+	if j.Analysis.Bounds.Empty {
+		fail(w, 400, errors.New("nothing to burn: the file has no moves with the laser on"))
+		return
+	}
+	s.mu.Lock()
+	if old := s.job; old != nil && old.Name == j.Name {
+		j.Offset = old.Offset // re-uploading the same file keeps its place
+	} else {
+		// Start in the origin corner, shifted just enough that travel and
+		// overscan stay on the bed.
+		e := j.Analysis.Extent
+		j.Offset = gcode.Point{X: max(0, -e.MinX), Y: max(0, -e.MinY)}
+	}
+	s.job = j
+	s.mu.Unlock()
+	writeJSON(w, j)
+}
+
+const maxUpload = 64 << 20
+
+func (s *Server) postDesign(w http.ResponseWriter, r *http.Request) {
+	var d gcode.Design
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxUpload)).Decode(&d); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	lines, err := gcode.Generate(d, s.preset())
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
+	j := &Job{Name: d.Name, Source: "design", lines: lines, Analysis: gcode.Analyze(lines, s.config().Preset.TravelSpeed)}
+	if d.Raster != nil {
+		d.Raster.Data = nil // the UI keeps its own preview image
+	}
+	j.Design = &d
+	j.Analysis.Cuts = nil // the UI draws the design itself
+	s.setJob(w, j)
+}
+
+func (s *Server) postGcode(w http.ResponseWriter, r *http.Request) {
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxUpload))
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
+	lines := gcode.Clean(string(b))
+	name := r.URL.Query().Get("name")
+	if name == "" {
+		name = "upload.gcode"
+	}
+	j := &Job{Name: name, Source: "gcode", lines: lines, Analysis: gcode.Analyze(lines, s.config().Preset.TravelSpeed)}
+	s.setJob(w, j)
+}
+
+func (s *Server) getGcode(w http.ResponseWriter, r *http.Request) {
+	lines, _, err := s.placedJob()
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain")
+	w.Header().Set("Content-Disposition", `attachment; filename="burnbox.gcode"`)
+	io.WriteString(w, strings.Join(lines, "\n")+"\n")
+}
+
+func (s *Server) postOffset(w http.ResponseWriter, r *http.Request) {
+	var p gcode.Point
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.job == nil {
+		fail(w, 400, errors.New("no job loaded"))
+		return
+	}
+	if s.m.Busy() {
+		fail(w, 409, errors.New("laser is busy"))
+		return
+	}
+	s.job.Offset = p
+	writeJSON(w, s.job)
+}
+
+// placedJob returns the job's G-code moved to its offset, after checking it fits the bed.
+func (s *Server) placedJob() ([]string, gcode.Bounds, error) {
+	s.mu.Lock()
+	j := s.job
+	s.mu.Unlock()
+	if j == nil {
+		return nil, gcode.Bounds{}, errors.New("no job loaded")
+	}
+	b := j.Analysis.Bounds.Shift(j.Offset)
+	e := j.Analysis.Extent.Shift(j.Offset) // includes travel and raster overscan
+	bw, bh := s.bed()
+	const eps = 0.001
+	if e.MinX < -eps || e.MinY < -eps || e.MaxX > bw+eps || e.MaxY > bh+eps {
+		return nil, b, fmt.Errorf("job does not fit on the bed (%.0f × %.0f mm, travel and overscan included): move it inside", bw, bh)
+	}
+	return gcode.Translate(j.lines, j.Offset), b, nil
+}
+
+func (s *Server) frame(w http.ResponseWriter, r *http.Request) {
+	_, b, err := s.placedJob()
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
+	f := s.config().Frame
+	pr := s.preset()
+	n := gcode.Num
+	pts := [][2]float64{{b.MinX, b.MinY}, {b.MaxX, b.MinY}, {b.MaxX, b.MaxY}, {b.MinX, b.MaxY}, {b.MinX, b.MinY}}
+	lines := []string{"G21", "G90", "M5", "G0 X" + n(b.MinX) + " Y" + n(b.MinY)}
+	move := "G0"
+	if f.Power > 0 {
+		// Constant power (M3) so the dot is visible even when moving slowly.
+		lines = append(lines, "M3 S"+n(f.Power/100*pr.MaxS), "G1 F"+n(f.Speed))
+		move = "G1"
+	}
+	for _, p := range pts[1:] {
+		lines = append(lines, move+" X"+n(p[0])+" Y"+n(p[1]))
+	}
+	lines = append(lines, "M5", "S0")
+	s.run(w, "frame", "Frame", lines)
+}
+
+func (s *Server) start(w http.ResponseWriter, r *http.Request) {
+	lines, _, err := s.placedJob()
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
+	s.mu.Lock()
+	name := s.job.Name
+	s.mu.Unlock()
+	s.run(w, "job", name, lines)
+}
+
+func (s *Server) run(w http.ResponseWriter, kind, name string, lines []string) {
+	if err := s.m.Start(kind, name, lines); err != nil {
+		fail(w, 409, err)
+		return
+	}
+	writeJSON(w, s.m.Snapshot())
+}
+
+func (s *Server) program(kind, name string, lines ...string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { s.run(w, kind, name, lines) }
+}
+
+func (s *Server) simple(f func() error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := f(); err != nil {
+			fail(w, 409, err)
+			return
+		}
+		writeJSON(w, s.m.Snapshot())
+	}
+}
+
+func (s *Server) jog(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		DX, DY float64
+		Feed   float64
+		X, Y   *float64 // absolute target instead of a step
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	if req.Feed <= 0 {
+		req.Feed = 3000
+	}
+	n := gcode.Num
+	var cmd string
+	if req.X != nil && req.Y != nil {
+		cmd = "$J=G90 G21 X" + n(*req.X) + " Y" + n(*req.Y) + " F" + n(req.Feed)
+	} else {
+		cmd = "$J=G91 G21 X" + n(req.DX) + " Y" + n(req.DY) + " F" + n(req.Feed)
+	}
+	s.run(w, "jog", "Jog", []string{cmd})
+}
