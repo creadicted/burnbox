@@ -70,6 +70,9 @@ type Job struct {
 	lines    []string
 }
 
+// Version is the running build's version, set by main.
+var Version = "dev"
+
 type Server struct {
 	cfgPath string
 	cfgMu   sync.Mutex
@@ -93,6 +96,10 @@ func (s *Server) config() Config {
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/version", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, map[string]string{"version": Version})
+	})
 	mux.HandleFunc("GET /api/config", s.getConfig)
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.m.Snapshot()) })
 	mux.HandleFunc("GET /api/events", s.events)

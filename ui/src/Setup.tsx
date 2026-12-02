@@ -185,7 +185,12 @@ function CameraStep({ draft, setDraft }: StepProps) {
   const [cams, setCams] = useState<CameraDevice[] | null>(null)
   const [stamp, setStamp] = useState(0)
   const [failed, setFailed] = useState(false)
-  useEffect(() => { api.ports().then((r) => setCams(r.cameras)) }, [])
+  const [scanning, setScanning] = useState(false)
+  const refresh = () => {
+    setScanning(true)
+    return api.ports().then((r) => setCams(r.cameras)).catch(() => {}).finally(() => setScanning(false))
+  }
+  useEffect(() => { refresh() }, [])
   const cam = draft.camera ?? {}
   const pick = async (c: Config['camera']) => {
     setDraft({ ...draft, camera: c })
@@ -199,6 +204,11 @@ function CameraStep({ draft, setDraft }: StepProps) {
         Pick the camera that watches the bed. A USB camera (the R2's built-in one, if it shows up over USB, or a webcam)
         is streamed by this box. You can also paste the URL of any network camera.
       </p>
+      <div className="row">
+        <h3>Cameras</h3>
+        <span className="grow" />
+        <button className="small" disabled={scanning} onClick={refresh}>{scanning ? 'Scanning…' : '⟳ Refresh'}</button>
+      </div>
       <ul className="pick">
         {cams?.map((c) => (
           <li key={c.path} className={cam.device === c.path ? 'sel' : ''}>
