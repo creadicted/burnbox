@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The current version is 
 - Frame continuously: Frame and Zone repeat the outline (up to 100 laps) until Stop.
 - Framing uses dynamic laser power (M4) so the laser never fires while the head is standing still, which triggered the controller's fire alert; continuous laps keep the laser armed instead of switching it off and on at every lap.
 - Basic settings layout: checkboxes sit inline with their labels, sections have headings with dividers, and the Start checklist is a tidy list of rows.
+- Device settings forms: higher contrast (brighter labels and help text, darker inputs with visible borders, white section headings), wider form column, larger checkboxes and help text aligned under its checkbox.
 - Framing power and speed are editable in device settings (0 % = dry run).
 - Air assist command selectable between M7 and M8 (default M8).
 - Fast whitespace scan: blank stretches of image engraves run at a separate, faster speed.
