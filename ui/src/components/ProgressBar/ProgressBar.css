@@ -1,0 +1,2 @@
+.bb-bar { height: 8px; border-radius: 99px; background: var(--panel2); overflow: hidden; }
+.bb-bar div { height: 100%; background: linear-gradient(90deg, #ff5a36, #ffb036); transition: width .3s; }

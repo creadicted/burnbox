@@ -1,0 +1,4 @@
+.settings-body { display: grid; grid-template-columns: 200px 1fr; gap: 16px; align-items: start; }
+.settings-panel { padding: 20px; }
+.settings-panel h2 { margin: 0 0 12px; }
+@media (max-width: 700px) { .settings-body { grid-template-columns: 1fr; } }

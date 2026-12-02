@@ -1,0 +1,38 @@
+/* Design tokens, reset and a few text/layout utilities shared by everything. */
+:root {
+  --bg: #0f1013;
+  --panel: #17181c;
+  --panel2: #1f2026;
+  --line: #2b2d35;
+  --text: #e9e9ee;
+  --muted: #8b8d98;
+  --accent: #ff5a36;
+  --ok: #3ccf7f;
+  --warn: #f2b33d;
+  --danger: #ff4d5e;
+  --engrave: #5aa9ff;
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+button, input, select, textarea { font: inherit; color: inherit; }
+h1, h2, h3 { margin: 0; }
+h1 { font-size: 22px; }
+h2 { font-size: 18px; }
+h3 { font-size: 15px; margin: 14px 0 8px; }
+
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+.grow { flex: 1; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row { display: flex; align-items: center; gap: 10px; }
+.center { display: grid; place-items: center; height: 100vh; }
+.ok { color: var(--ok); }
+.warn { color: var(--warn); }
+.error { color: var(--danger); }
+.hint { margin: 0; color: var(--muted); line-height: 1.5; }

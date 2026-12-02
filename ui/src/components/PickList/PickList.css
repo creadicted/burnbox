@@ -1,0 +1,5 @@
+.bb-pick { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 8px; }
+.bb-pick li { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.bb-pick li.sel { border-color: var(--accent); background: #ff5a360d; }
+.bb-pick li.fresh { border-color: var(--ok); animation: bb-fresh-glow 2.4s ease-out; }
+@keyframes bb-fresh-glow { 0% { background: #3ccf7f40; box-shadow: 0 0 0 4px #3ccf7f55; } 100% { background: transparent; box-shadow: 0 0 0 0 transparent; } }

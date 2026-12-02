@@ -1,0 +1,4 @@
+.bb-field { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.bb-field--inline { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.bb-field--inline .bb-input { width: auto; }
+.bb-field__hint { font-size: 13px; line-height: 1.45; color: var(--muted); }

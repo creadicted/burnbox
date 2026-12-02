@@ -1,0 +1,9 @@
+.bb-form { --muted: #b3b6c2; --line: #3e414d; display: grid; gap: 12px; max-width: 720px; }
+.bb-form .bb-field { color: #dcdde4; font-weight: 500; }
+.bb-form .bb-input { background: #0b0c0f; color: var(--text); }
+.bb-form .bb-field--inline { gap: 8px; }
+.bb-form .bb-columns { max-width: 480px; }
+.bb-form h3 { margin: 20px 0 0; font-size: 15px; color: #fff; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.bb-form h3:first-of-type { margin-top: 0; }
+.bb-form p { margin: 0; }
+.bb-form .muted { font-size: 13px; line-height: 1.45; }

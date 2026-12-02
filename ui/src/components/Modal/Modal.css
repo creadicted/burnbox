@@ -1,0 +1,4 @@
+.bb-modal { position: fixed; inset: 0; background: #000a; display: grid; place-items: center; z-index: 10; backdrop-filter: blur(4px); }
+.bb-modal__dialog { width: min(440px, 92vw); padding: 20px; display: grid; gap: 12px; }
+.bb-modal__dialog h3 { margin: 0; }
+.bb-modal__actions { display: flex; gap: 10px; margin-top: 10px; }
