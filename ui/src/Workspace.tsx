@@ -17,6 +17,9 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
   const [pending, setPending] = useState<Pending | null>(null)
   const [error, setError] = useState('')
   const [confirmStart, setConfirmStart] = useState(false)
+  const [ticked, setTicked] = useState<Record<number, boolean>>({})
+  const checklist = cfg.config.checklist?.enabled ? cfg.config.checklist.items : []
+  const allTicked = checklist.every((_, i) => ticked[i])
   const [tool, setTool] = useState<'zone' | null>(null)
   const [zone, setZone] = useState<Zone | null>(null)
 
@@ -145,10 +148,22 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
               </>
             ) : confirmStart ? (
               <div className="confirm">
-                <p><b>Ready to fire?</b> Lid closed, air assist on, material flat, and someone can reach the power switch or smart plug.</p>
+                {checklist.length ? (
+                  <>
+                    <p><b>Before you start</b></p>
+                    {checklist.map((it, i) => (
+                      <label key={i} className="check">
+                        <input type="checkbox" checked={!!ticked[i]} onChange={(e) => setTicked({ ...ticked, [i]: e.target.checked })} />
+                        {it}
+                      </label>
+                    ))}
+                  </>
+                ) : (
+                  <p><b>Ready to fire?</b> Lid closed, air assist on, material flat, and someone can reach the power switch or smart plug.</p>
+                )}
                 <div className="btns">
                   <button className="ghost" onClick={() => setConfirmStart(false)}>Cancel</button>
-                  <button className="fire big" onClick={() => { setConfirmStart(false); act(api.start) }}>Start job</button>
+                  <button className="fire big" disabled={!allTicked} onClick={() => { setConfirmStart(false); act(api.start) }}>Start job</button>
                 </div>
               </div>
             ) : (
@@ -168,7 +183,7 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
                   {tool === 'zone' && zone ? (
                     <button className="primary big" disabled={!canMove} onClick={() => act(() => api.zone(zone))}>Run zone</button>
                   ) : (
-                    <button className="fire big" disabled={!canRun} onClick={() => setConfirmStart(true)}>Start</button>
+                    <button className="fire big" disabled={!canRun} onClick={() => { setTicked({}); setConfirmStart(true) }}>Start</button>
                   )}
                 </div>
                 {running && <button className="danger" onClick={() => act(api.stop)}>Stop {prog?.kind}</button>}

@@ -50,6 +50,11 @@ export type Config = {
   bedHeight: number
   camera: CameraConfig
   frame: { power: number; speed: number }
+  airAssistCmd?: 'M7' | 'M8'
+  whitespaceSpeed?: number
+  frameContinuous?: boolean
+  checklist?: { enabled: boolean; items: string[] }
+  finish?: { enabled: boolean; x: number; y: number }
   preset: Preset
 }
 

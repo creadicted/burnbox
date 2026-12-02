@@ -42,7 +42,13 @@ type Config struct {
 	UI       UIConfig     `json:"ui"`
 	Camera   CameraConfig `json:"camera"`
 	Frame    FrameConfig  `json:"frame"`
-	Preset   gcode.Preset `json:"preset"`
+	// Device options (LightBurn "Basic Settings").
+	AirAssistCmd    string          `json:"airAssistCmd"`    // M7 or M8 (default)
+	WhitespaceSpeed float64         `json:"whitespaceSpeed"` // mm/min through blank raster runs, 0 = off
+	FrameContinuous bool            `json:"frameContinuous"` // repeat the frame until stopped
+	Checklist       ChecklistConfig `json:"checklist"`
+	Finish          FinishConfig    `json:"finish"`
+	Preset          gcode.Preset    `json:"preset"`
 }
 
 // UIConfig holds display and editing preferences of the web UI.
@@ -85,6 +91,22 @@ func (u UIConfig) validate() error {
 	return nil
 }
 
+// ChecklistConfig is a list of things to confirm before a job starts.
+type ChecklistConfig struct {
+	Enabled bool     `json:"enabled"`
+	Items   []string `json:"items"`
+}
+
+// FinishConfig sends the head to a bed position (front-left origin) after a job.
+type FinishConfig struct {
+	Enabled bool    `json:"enabled"`
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+}
+
+// frameLaps is how many times continuous framing traces the outline; Stop ends it sooner.
+const frameLaps = 100
+
 type FrameConfig struct {
 	Power float64 `json:"power"` // percent; 0 moves the head with the laser off
 	Speed float64 `json:"speed"` // mm/min
@@ -102,6 +124,8 @@ func DefaultConfig() Config {
 		Origin:            "front-left",
 		UI:                UIConfig{SpeedUnit: "mm/min", LengthUnit: "mm", SnapObjects: true, SnapGrid: true, NudgeCtrl: 1, NudgeArrow: 5, NudgeShift: 20, CameraView: "color", GridContrast: "medium", GridSpace: 10, GridSnap: 2, ClickTolerance: 6, ObjectSnap: 8},
 		Frame:             FrameConfig{Power: 1, Speed: 3000},
+		AirAssistCmd:      "M8",
+		Checklist:         ChecklistConfig{Items: []string{"Lid closed", "Air assist on", "Exhaust fan on", "Eye protection on"}},
 		Preset: gcode.Preset{
 			Name:         "Plywood 3 mm",
 			Cut:          gcode.Op{Power: 100, Speed: 300, Passes: 2},
@@ -263,7 +287,10 @@ func (s *Server) toMachine(lines []string) []string {
 }
 
 func (s *Server) preset() gcode.Preset {
-	p := s.config().Preset
+	cfg := s.config()
+	p := cfg.Preset
+	p.AirAssistCmd = cfg.AirAssistCmd
+	p.WhitespaceSpeed = cfg.WhitespaceSpeed
 	if v, ok := s.m.Setting("$30"); ok && v > 0 {
 		p.MaxS = v
 	}
@@ -466,7 +493,7 @@ func (s *Server) frame(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err)
 		return
 	}
-	s.run(w, "frame", "Frame", s.toMachine(s.traceRect(b.MinX, b.MinY, b.MaxX, b.MaxY)))
+	s.run(w, "frame", "Frame", s.toMachine(s.laps(s.traceRect(b.MinX, b.MinY, b.MaxX, b.MaxY))))
 }
 
 // zone traces a user-drawn rectangle with the frame settings so the operator
@@ -487,7 +514,7 @@ func (s *Server) zone(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, fmt.Errorf("zone must be inside the bed (%.0f × %.0f mm)", bw, bh))
 		return
 	}
-	s.run(w, "frame", "Zone", s.toMachine(s.traceRect(z.X, z.Y, z.X+z.W, z.Y+z.H)))
+	s.run(w, "frame", "Zone", s.toMachine(s.laps(s.traceRect(z.X, z.Y, z.X+z.W, z.Y+z.H))))
 }
 
 // requireHomed refuses moves in absolute bed coordinates until the laser has
@@ -499,6 +526,20 @@ func (s *Server) requireHomed() error {
 		return errors.New("home the laser first: the head position is unknown")
 	}
 	return nil
+}
+
+// laps repeats an outline trace when continuous framing is on. The trace starts
+// and ends at the same corner, so the repeats chain; only the first needs the
+// setup lines.
+func (s *Server) laps(trace []string) []string {
+	if !s.config().FrameContinuous || len(trace) < 5 {
+		return trace
+	}
+	out := append([]string{}, trace...)
+	for i := 1; i < frameLaps; i++ {
+		out = append(out, trace[3:]...)
+	}
+	return out
 }
 
 func (s *Server) traceRect(minX, minY, maxX, maxY float64) []string {
@@ -532,6 +573,14 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	name := s.job.Name
 	s.mu.Unlock()
+	if f := s.config().Finish; f.Enabled {
+		bw, bh := s.bed()
+		if f.X < 0 || f.Y < 0 || f.X > bw || f.Y > bh {
+			fail(w, 400, fmt.Errorf("finish position %.0f, %.0f is outside the bed (%.0f × %.0f mm)", f.X, f.Y, bw, bh))
+			return
+		}
+		lines = append(append([]string{}, lines...), "M5", "G90", "G0 X"+gcode.Num(f.X)+" Y"+gcode.Num(f.Y))
+	}
 	s.run(w, "job", name, s.toMachine(lines))
 }
 
