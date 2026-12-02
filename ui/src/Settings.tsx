@@ -254,7 +254,7 @@ function BasicSettings({ draft, setDraft }: FormProps) {
           <input type="number" min={1} max={60000} step={100} value={frame.speed} onChange={(e) => set({ frame: { ...frame, speed: +e.target.value } })} />
         </label>
       </div>
-      <p className="warn small">Above 0 % the laser fires while framing, which can surprise you. Keep it very low (about 1 %), or 0 % for a dry run.</p>
+      <p className="warn small">The laser is on while the head traces the outline. Use a very low power (about 1 %) so the dot is visible, or 0 % to move the head with the laser off.</p>
 
       <h3>G-code</h3>
       <fieldset className="origin">
