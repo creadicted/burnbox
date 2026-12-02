@@ -29,11 +29,13 @@ type Sim struct {
 	out     *io.PipeWriter
 	in      *io.PipeReader
 	partial []byte
+	set     map[string]string // $ settings
 }
 
 func NewSim() *Sim {
 	pr, pw := io.Pipe()
-	s := &Sim{Speedup: 10, out: pw, in: pr, state: "Idle", feed: 1000}
+	s := &Sim{Speedup: 10, out: pw, in: pr, state: "Idle", feed: 1000,
+		set: map[string]string{"$30": "1000", "$32": "1", "$22": "1", "$130": "300.000", "$131": "190.000"}}
 	s.cond = sync.NewCond(&s.mu)
 	go s.run()
 	go s.send("\r\nGrbl 1.1f ['$' for help]\r\n")
@@ -121,7 +123,11 @@ func (s *Sim) exec(l string) string {
 		go s.send("[VER:1.1f.SIM:]\r\n[OPT:VML,35,254]\r\n")
 		return "ok"
 	case l == "$$":
-		go s.send("$30=1000\r\n$32=1\r\n$22=1\r\n$130=300.000\r\n$131=190.000\r\n")
+		out := ""
+		for _, k := range []string{"$30", "$32", "$22", "$130", "$131"} {
+			out += k + "=" + s.set[k] + "\r\n"
+		}
+		go s.send(out)
 		return "ok"
 	case l == "$X":
 		s.alarm = false
@@ -162,6 +168,10 @@ func (s *Sim) exec(l string) string {
 		}
 		s.moveTo(x, y, f)
 		s.state = "Idle"
+		return "ok"
+	case strings.HasPrefix(l, "$") && strings.Contains(l, "="):
+		kv := strings.SplitN(l, "=", 2)
+		s.set[kv[0]] = kv[1]
 		return "ok"
 	case strings.HasPrefix(l, "$"):
 		return "ok"

@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.1.0]
+
+- UI redesign from the handoff in `ref/`: one workspace (top bar with Place, Frame, Burn steps, material and machine chips, tool bar, bed, inspector with run bar, status bar), night scheme by default and a light Workshop scheme (`bb-scheme`), new design tokens, Geist type, numbers in mono.
+- New bed: rulers, material colour with grain or a plain plate, grid and snap toggle, pan and zoom (wheel, Space + drag), measure tool, corner handles to scale a job, camera underlay, white crosshair head (orange when firing, amber when paused). Undo for job moves and resizes. Burned parts are drawn over in char while a job runs.
+- Move laser tool (`J`): click the bed to send the head to that point (refused when offline, unhomed or busy; the Laser tab opens too). Inspect tool (`I`): click a path, an image or a test square to see its operation, power, speed, passes, length, size, burn order and time.
+- Inspector: file row, Job position tab (X, Y, W, centre on bed, move to laser) and Laser tab (position fields, 3 x 3 jog pad, saved positions, hold to fire). Operation rows with per-job power, speed and passes and a live estimate.
+- Place, Frame and Burn are real steps again: the step buttons in the top bar (and Next/Back in the run bar) switch between them. Place: position and edit the job. Frame: trace the outline (or a drawn zone). Burn: pre-flight checks and hold-to-start. The job is frozen after Place (go back to move it); a running frame or job pins the step.
+- Run bar for every state: pre-flight checks, Frame, hold-to-start, burn progress with an engrave/cut bar and step text, pause, done ("did it cut through?" with an extra-pass suggestion). Red Stop whenever the head moves; `Esc` stops.
+- Materials: ten seeded starting presets (including Plywood 4 mm, which existing configs receive once) (`config.presets`, `activePreset`; an existing single preset is migrated), material picker, create your own, operations a material cannot do are switched off. `GET/POST/DELETE /api/presets`, `POST /api/presets/active`.
+- Per-job operation overrides (`POST /api/job/ops`) that regenerate the G-code and the estimate; designs now keep their raster data on the server and paths in burn order.
+- Machine sheet replaces the setup wizard: serial ports, simulator, disconnect (`POST /api/setup/disconnect`), controller checks with one-click `$32`/`$22` fixes (`POST /api/setup/grbl`, allowlisted), frame power and camera.
+- Device settings and Preferences are one Settings sheet laid out like the guide (tabs on top, sections on the left, Save at the bottom); the old full-page settings screens are gone.
+- Materials sheet (pencil button next to the material chip, or "Edit values" in the picker): the material list on the left, the selected material's settings on the right (operations, air assist, line interval, overscan, note), with rename, New material, Duplicate and Delete. Use this material sits next to Save. In the material picker, the hovered material shows Edit (opens the sheet on it) and Duplicate buttons.
+- Settings guide with basics (simulator for plywood), starting values, a test grid (`GET/POST /api/testgrid`, loaded as a normal job so Frame, Start and Stop apply) and a fix-it table.
+- Status bar with firmware, port, bed, live `S`, air and watching browsers (`watchers` in the state). Simulator now keeps `$` settings.
+- Library: new `Sheet`, `Toast`, `NumField`; `ProgressBar` with segments; `Segmented` with icons and mono; `JogPad` is now a 3 x 3 grid.
+- Open work is tracked in `tasks.md`.
+
 ## [0.0.9]
 
 - New Move panel modelled on LightBurn's Move window, kept compact: live X/Y readout, a round jog pad with Home in the middle, distance presets (0.1, 1, 10, 50 mm), jog speed (in your speed unit), go to X/Y, saved positions (kept in the browser) and Unlock.

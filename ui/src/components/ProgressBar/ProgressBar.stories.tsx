@@ -10,3 +10,7 @@ const meta = {
 } satisfies Meta<typeof ProgressBar>
 export default meta
 export const Default: StoryObj<typeof meta> = {}
+
+export const TwoSegments: StoryObj<typeof meta> = {
+  args: { segments: [{ value: 100, tone: 'engrave', grow: 0.4 }, { value: 30, tone: 'laser', grow: 0.6 }] },
+}

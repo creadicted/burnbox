@@ -1,0 +1,3 @@
+.bb-toast { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 5; max-width: calc(100% - 24px); display: flex; gap: 8px; align-items: center; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 8px 14px; font-size: 13px; box-shadow: var(--shadow); }
+.bb-toast--error { border-color: color-mix(in srgb, var(--stop) 60%, var(--line)); }
+.bb-toast button { background: none; border: 0; color: var(--muted); padding: 0 0 0 4px; display: grid; }

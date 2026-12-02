@@ -1,4 +1,5 @@
-.bb-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
-.bb-seg button { border: 0; border-radius: 0; padding: 6px 10px; font-size: 13px; background: transparent; cursor: pointer; }
-.bb-seg button:hover:not(.on) { background: var(--panel2); }
-.bb-seg button.on { background: var(--text); color: #111; }
+.bb-seg { display: flex; background: var(--canvas); border: 1px solid var(--line); border-radius: var(--r-control); padding: 2px; }
+.bb-seg button { flex: 1; height: 30px; padding: 0 10px; border: 0; border-radius: 6px; font-size: var(--fs-label); background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.bb-seg button:hover:not(.on) { color: var(--ink); }
+.bb-seg button.on { background: var(--control); color: var(--ink); }
+.bb-seg--mono button { font-family: var(--mono); }

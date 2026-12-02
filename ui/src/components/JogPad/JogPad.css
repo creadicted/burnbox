@@ -1,14 +1,10 @@
-.bb-jogpad { --pad: 148px; position: relative; width: var(--pad); height: var(--pad); flex: none; touch-action: none; user-select: none;
-  border-radius: 50%; background: radial-gradient(circle at 50% 40%, var(--panel2), var(--bg)); border: 1px solid var(--line); }
-.bb-jogpad button { position: absolute; display: grid; place-items: center; border: 0; background: transparent; color: var(--text); cursor: pointer; transition: background .15s, transform .05s; }
-.bb-jogpad__dir { width: 44px; height: 44px; border-radius: 50%; }
-.bb-jogpad__dir:hover:not(:disabled) { background: #ffffff14; }
-.bb-jogpad__dir:active:not(:disabled) { background: var(--accent); transform: scale(.94); }
-.bb-jogpad__dir--n { top: 4px; left: 50%; margin-left: -22px; }
-.bb-jogpad__dir--s { bottom: 4px; left: 50%; margin-left: -22px; }
-.bb-jogpad__dir--w { left: 4px; top: 50%; margin-top: -22px; }
-.bb-jogpad__dir--e { right: 4px; top: 50%; margin-top: -22px; }
-.bb-jogpad__home { top: 50%; left: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
-.bb-jogpad__home:hover:not(:disabled) { color: var(--text); border-color: #444754; }
+.bb-jogpad { display: grid; grid-template-columns: repeat(3, 38px); grid-auto-rows: 38px; gap: 4px; flex: none; touch-action: none; user-select: none; }
+.bb-jogpad button { display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--control); color: var(--ink); transition: background .15s; }
+.bb-jogpad button:hover:not(:disabled) { background: color-mix(in srgb, var(--control) 80%, var(--ink) 8%); }
+.bb-jogpad__dir:active:not(:disabled) { background: var(--laser); border-color: var(--laser); color: #fff; }
+.bb-jogpad__dir--n { grid-area: 1 / 2; }
+.bb-jogpad__dir--w { grid-area: 2 / 1; }
+.bb-jogpad__home { grid-area: 2 / 2; color: var(--muted) !important; }
+.bb-jogpad__dir--e { grid-area: 2 / 3; }
+.bb-jogpad__dir--s { grid-area: 3 / 2; }
 .bb-jogpad button:disabled { opacity: .35; cursor: not-allowed; }
-.bb-jogpad button:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }

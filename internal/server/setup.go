@@ -55,6 +55,17 @@ func (s *Server) setupConnect(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"port": req.Port})
 }
 
+// setupDisconnect drops the serial connection; the saved port stays, so
+// Reconnect (setupConnect) brings it back.
+func (s *Server) setupDisconnect(w http.ResponseWriter, r *http.Request) {
+	if s.m.Busy() {
+		fail(w, 409, errors.New("laser is busy"))
+		return
+	}
+	s.m.SetOpener(nil)
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
 // setupCamera previews a camera before saving.
 func (s *Server) setupCamera(w http.ResponseWriter, r *http.Request) {
 	var cam CameraConfig
@@ -71,10 +82,13 @@ func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
 	s.cfgMu.Lock()
 	cfg := s.cfg
 	s.cfgMu.Unlock()
+	cur := cfg
 	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
 		fail(w, 400, err)
 		return
 	}
+	// Materials are edited through /api/presets only.
+	cfg.Preset, cfg.Presets, cfg.ActivePreset = cur.Preset, cur.Presets, cur.ActivePreset
 	if cfg.SerialPort == "" {
 		fail(w, 400, errors.New("pick a port"))
 		return

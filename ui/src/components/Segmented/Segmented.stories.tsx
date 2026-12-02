@@ -15,3 +15,8 @@ function Demo(args: React.ComponentProps<typeof Segmented>) {
 }
 
 export const Default: StoryObj<typeof meta> = { render: (args) => <Demo {...args} /> }
+
+export const MonoNumbers: StoryObj<typeof meta> = {
+  args: { mono: true, options: [0.1, 1, 10, 50].map((v) => ({ value: v, label: String(v) })), value: 10 },
+  render: (args) => <Demo {...args} />,
+}

@@ -1,4 +1,14 @@
-.bb-field { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
-.bb-field--inline { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.bb-field { display: grid; gap: 5px; font-size: var(--fs-label); color: var(--muted); }
+.bb-field--inline { display: flex; align-items: center; gap: 8px; color: var(--ink); }
 .bb-field--inline .bb-input { width: auto; }
-.bb-field__hint { font-size: 13px; line-height: 1.45; color: var(--muted); }
+.bb-field__hint { font-size: var(--fs-label); line-height: 1.45; color: var(--muted); }
+/* Field with a letter on the left and the unit on the right, inside the box. */
+.bb-numfield { display: flex; align-items: center; height: var(--h-field); border-radius: var(--r-field); background: var(--canvas); border: 1px solid var(--line); padding: 0 10px; gap: 6px; min-width: 0; }
+.bb-numfield:focus-within { border-color: var(--engrave); }
+.bb-numfield > span { color: var(--muted); font-size: var(--fs-label); flex: none; min-width: 10px; }
+.bb-numfield input { width: 100%; min-width: 0; background: none; border: 0; outline: none; padding: 0; font-size: 13px; color: var(--ink); height: 100%; }
+.bb-numfield em { font-style: normal; color: color-mix(in srgb, var(--muted) 75%, transparent); font-size: 11px; padding-left: 2px; flex: none; }
+.bb-numfield--lg { height: 44px; }
+.bb-numfield:has(input:disabled) { opacity: .45; }
+.bb-numfield input::-webkit-inner-spin-button { display: none; }
+.bb-numfield input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
