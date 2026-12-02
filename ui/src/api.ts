@@ -15,13 +15,23 @@ export type Preset = {
   travelSpeed: number
 }
 
+export type SpeedUnit = 'mm/min' | 'mm/s' | 'in/min' | 'in/s'
+export type Origin = 'front-left' | 'front-right' | 'back-left' | 'back-right'
 export type UIPrefs = {
-  speedUnit: 'mm/min' | 'mm/s'
+  speedUnit: SpeedUnit
+  lengthUnit: 'mm' | 'in'
   gridContrast: 'low' | 'medium' | 'high'
   gridSpace: number
   gridSnap: number
+  snapGrid: boolean
+  snapObjects: boolean
   clickTolerance: number
   objectSnap: number
+  nudgeCtrl: number
+  nudgeArrow: number
+  nudgeShift: number
+  cameraView: 'color' | 'bw'
+  cameraRotate: boolean
 }
 
 export type CameraConfig = { device?: string; url?: string; width?: number; height?: number; fps?: number }
@@ -32,6 +42,8 @@ export type Config = {
   baud: number
   laserWatts?: number
   autoHome?: boolean
+  bedFromController?: boolean
+  origin?: Origin
   ui?: Partial<UIPrefs>
   bedWidth: number
   bedHeight: number

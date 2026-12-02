@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type ConfigResponse, type Job, type MachineState, type Point, type Zone } from './api'
-import { prefsOf, snapDelta } from './prefs'
+import { fmtLen, machineToBed, prefsOf, snapDelta } from './prefs'
 import { Version } from './Version'
 import { MaterialCard } from './Material'
 import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ParsedSvg } from './importers'
@@ -111,7 +111,7 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
             <div className="tool-panel">
               {zone ? (
                 <>
-                  <div className="muted small">{zone.w.toFixed(0)} × {zone.h.toFixed(0)} mm at {zone.x.toFixed(0)}, {zone.y.toFixed(0)}</div>
+                  <div className="muted small">{fmtLen(zone.w, prefsOf(cfg.config).lengthUnit, 0)} × {fmtLen(zone.h, prefsOf(cfg.config).lengthUnit, 0)} at {zone.x.toFixed(0)}, {zone.y.toFixed(0)} mm</div>
                   <button className="ghost small" onClick={() => setZone(null)}>Clear</button>
                 </>
               ) : (
@@ -128,7 +128,7 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
         </section>
 
         <aside className="side">
-          <JobCard job={job} onFile={openFile} onClear={() => act(async () => { await api.clearJob(); setJob(null) })} disabled={running} />
+          <JobCard unit={prefsOf(cfg.config).lengthUnit} job={job} onFile={openFile} onClear={() => act(async () => { await api.clearJob(); setJob(null) })} disabled={running} />
 
           <div className="card controls">
             {jobRunning ? (
@@ -177,7 +177,7 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
           </div>
 
           <MaterialCard key={JSON.stringify(cfg.config.preset)} cfg={cfg} disabled={running} onSaved={onCfg} />
-          <MachineCard m={machine} act={act} disabled={running} />
+          <MachineCard pos={machineToBed({ x: machine.wpos[0], y: machine.wpos[1] }, cfg.config.origin, cfg.bedWidth, cfg.bedHeight)} m={machine} act={act} disabled={running} />
           <Camera cfg={cfg} />
         </aside>
       </main>
@@ -215,7 +215,7 @@ function Progress({ p, est }: { p: NonNullable<MachineState['program']>; est: nu
   )
 }
 
-function JobCard({ job, onFile, onClear, disabled }: { job: Job | null; onFile: (f: File) => void; onClear: () => void; disabled: boolean }) {
+function JobCard({ unit, job, onFile, onClear, disabled }: { unit: 'mm' | 'in'; job: Job | null; onFile: (f: File) => void; onClear: () => void; disabled: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const b = job?.analysis.bounds
   return (
@@ -229,7 +229,7 @@ function JobCard({ job, onFile, onClear, disabled }: { job: Job | null; onFile: 
             <button className="ghost small" disabled={disabled} onClick={onClear}>Remove</button>
           </div>
           <div className="muted small">
-            {(b.maxX - b.minX).toFixed(1)} × {(b.maxY - b.minY).toFixed(1)} mm · about {fmtTime(job.analysis.estSeconds)}
+            {fmtLen(b.maxX - b.minX, unit)} × {fmtLen(b.maxY - b.minY, unit)} · about {fmtTime(job.analysis.estSeconds)}
           </div>
           <div className="legend small">
             {job.design?.layers.map((l) => <span key={l.op} className={l.op}>{l.op === 'cut' ? 'Cut' : 'Engrave lines'}</span>)}
@@ -248,14 +248,14 @@ function JobCard({ job, onFile, onClear, disabled }: { job: Job | null; onFile: 
   )
 }
 
-function MachineCard({ m, act, disabled }: { m: MachineState; act: (f: () => Promise<unknown>) => void; disabled: boolean }) {
+function MachineCard({ pos, m, act, disabled }: { pos: Point; m: MachineState; act: (f: () => Promise<unknown>) => void; disabled: boolean }) {
   const [step, setStep] = useState(10)
   const jog = (dx: number, dy: number) => act(() => api.jog({ dx: dx * step, dy: dy * step, feed: 3000 }))
   return (
     <div className="card machine">
       <div className="row">
-        <span className="mono">X {m.wpos[0].toFixed(1)}</span>
-        <span className="mono">Y {m.wpos[1].toFixed(1)}</span>
+        <span className="mono">X {pos.x.toFixed(1)}</span>
+        <span className="mono">Y {pos.y.toFixed(1)}</span>
         <span className="grow" />
         <button className="ghost small" disabled={!m.connected || disabled} onClick={() => act(api.home)}>Home</button>
         <button className="ghost small" disabled={!m.connected} onClick={() => act(api.unlock)}>Unlock</button>
@@ -284,6 +284,8 @@ function Camera({ cfg }: { cfg: ConfigResponse }) {
   const [frozen, setFrozen] = useState<string | null>(null) // paused: last frame as a still image
   const [paused, setPaused] = useState(false)
   const img = useRef<HTMLImageElement>(null)
+  const [dims, setDims] = useState({ w: 4, h: 3 })
+  const prefs = prefsOf(cfg.config)
   if (!cam.device && !cam.url) return null
   const src = cam.device ? `/api/camera/stream?n=${n}` : cam.url!
 
@@ -308,11 +310,13 @@ function Camera({ cfg }: { cfg: ConfigResponse }) {
       {failed ? (
         <button className="ghost small" onClick={play}>Camera unavailable, retry</button>
       ) : (
-        <div className="cam-wrap">
+        <div className={`cam-wrap ${prefs.cameraView === 'bw' ? 'bw' : ''} ${prefs.cameraRotate ? 'rot' : ''}`}
+          style={prefs.cameraRotate ? { aspectRatio: `${dims.h} / ${dims.w}`, ['--rot-w' as string]: `${(100 * dims.w) / dims.h}%` } : undefined}>
           {paused ? (
             frozen ? <img src={frozen} alt="paused camera frame" /> : <div className="cam-paused">Camera paused</div>
           ) : (
-            <img ref={img} src={src} alt="laser camera" onError={() => setFailed(true)} />
+            <img ref={img} src={src} alt="laser camera" onError={() => setFailed(true)}
+              onLoad={(e) => setDims({ w: e.currentTarget.naturalWidth || 4, h: e.currentTarget.naturalHeight || 3 })} />
           )}
           {paused && <span className="cam-badge" aria-label="paused">⏸</span>}
           <button className="cam-btn" title={paused ? 'Resume camera' : 'Pause camera'} onClick={paused ? play : pause}>
@@ -334,6 +338,9 @@ function Bed(props: {
   const { cfg, job, preview, machine, locked, tool, zone, onZone, onMove, onFile } = props
   const W = cfg.bedWidth, H = cfg.bedHeight
   const prefs = prefsOf(cfg.config)
+  const homeRight = !!cfg.config.origin?.endsWith('right')
+  const homeBack = !!cfg.config.origin?.startsWith('back')
+  const headPos = machineToBed({ x: machine.wpos[0], y: machine.wpos[1] }, cfg.config.origin, W, H)
   const svgRef = useRef<SVGSVGElement>(null)
   const [drag, setDrag] = useState<{ start: Point; from: Point } | null>(null)
   const [off, setOff] = useState<Point>(job?.offset ?? { x: 0, y: 0 })
@@ -367,7 +374,8 @@ function Bed(props: {
 
   // Screen pixels to bed millimetres, for the pixel-based tolerances.
   const mmPerPx = () => (W + 2 * pad) / (svgRef.current?.getBoundingClientRect().width || W)
-  const objTol = () => prefs.objectSnap * mmPerPx()
+  const objTol = () => (prefs.snapObjects ? prefs.objectSnap * mmPerPx() : 0)
+  const gridTol = prefs.snapGrid ? prefs.gridSnap : 0
   // Edges other things snap to: the bed, the zone and (for the zone) the job.
   const targets = (withJob: boolean) => {
     const xs = [0, W], ys = [0, H]
@@ -378,17 +386,35 @@ function Bed(props: {
   const snapJob = (o: Point): Point => {
     if (!b || b.empty) return o
     const t = targets(false)
-    const dx = snapDelta([b.minX + o.x, b.maxX + o.x], gs, prefs.gridSnap, t.xs, objTol())
-    const dy = snapDelta([b.minY + o.y, b.maxY + o.y], gs, prefs.gridSnap, t.ys, objTol())
+    const dx = snapDelta([b.minX + o.x, b.maxX + o.x], gs, gridTol, t.xs, objTol())
+    const dy = snapDelta([b.minY + o.y, b.maxY + o.y], gs, gridTol, t.ys, objTol())
     return { x: o.x + dx, y: o.y + dy }
   }
   const snapPoint = (p: Point): Point => {
     const t = targets(true)
     return inBed({
-      x: p.x + snapDelta([p.x], gs, prefs.gridSnap, t.xs, objTol()),
-      y: p.y + snapDelta([p.y], gs, prefs.gridSnap, t.ys, objTol()),
+      x: p.x + snapDelta([p.x], gs, gridTol, t.xs, objTol()),
+      y: p.y + snapDelta([p.y], gs, gridTol, t.ys, objTol()),
     })
   }
+
+  // Arrow keys nudge the job: Ctrl, plain and Shift use the step sizes from Settings.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (locked || tool || !b || b.empty || e.altKey || e.metaKey) return
+      if (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return
+      const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]
+      if (!dir) return
+      e.preventDefault()
+      const step = e.ctrlKey ? prefs.nudgeCtrl : e.shiftKey ? prefs.nudgeShift : prefs.nudgeArrow
+      const next = clamp({ x: off.x + dir[0] * step, y: off.y + dir[1] * step })
+      setOff(next)
+      onMove(next)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   const d = (pts: Point[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${(p.x + off.x).toFixed(2)},${(H - p.y - off.y).toFixed(2)}`).join('')
 
@@ -421,11 +447,11 @@ function Bed(props: {
         }}>
         <rect x={0} y={0} width={W} height={H} className="plate" />
         {grid}
-        {/* The machine homes to the front-left corner, which is X0 Y0; Y grows toward the back. */}
-        <circle cx={0} cy={H} r={2.2} className="home" />
-        <text x={4} y={H + 9} className="lbl">Home 0,0</text>
+        {/* The bed is always drawn with the front at the bottom; the home marker sits on the machine's origin corner. */}
+        <circle cx={homeRight ? W : 0} cy={homeBack ? 0 : H} r={2.2} className="home" />
+        <text x={homeRight ? W : 0} y={homeBack ? -4 : H + 9} className="lbl" textAnchor={homeRight ? 'end' : 'start'} dx={homeRight ? -4 : 4}>Home</text>
+        <text x={homeRight ? 0 : W} y={H + 9} className="lbl" textAnchor={homeRight ? 'start' : 'end'}>{W} mm</text>
         <text x={W / 2} y={H + 9} className="lbl" textAnchor="middle">front</text>
-        <text x={W} y={H + 9} className="lbl" textAnchor="end">{W} mm</text>
         <text x={-3} y={0} className="lbl" textAnchor="end" dominantBaseline="hanging">{H}</text>
 
         {job && b && !b.empty && (
@@ -459,7 +485,7 @@ function Bed(props: {
         )}
 
         {machine.connected && (
-          <g className="head" transform={`translate(${machine.wpos[0]} ${H - machine.wpos[1]})`}>
+          <g className="head" transform={`translate(${headPos.x} ${H - headPos.y})`}>
             <circle r={4} />
             <circle r={1.2} className={machine.spindle > 0 ? 'beam on' : 'beam'} />
           </g>

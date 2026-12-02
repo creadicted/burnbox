@@ -82,6 +82,16 @@ func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, errors.New("passes must be at least 1"))
 		return
 	}
+	switch cfg.Origin {
+	case "front-left", "front-right", "back-left", "back-right":
+	default:
+		fail(w, 400, errors.New("origin must be front-left, front-right, back-left or back-right"))
+		return
+	}
+	if cfg.BedWidth < 10 || cfg.BedWidth > 2000 || cfg.BedHeight < 10 || cfg.BedHeight > 2000 {
+		fail(w, 400, errors.New("work area must be 10 to 2000 mm"))
+		return
+	}
 	if err := cfg.UI.validate(); err != nil {
 		fail(w, 400, err)
 		return

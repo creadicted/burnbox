@@ -24,22 +24,37 @@ var dist embed.FS
 
 // Config is read from burnbox.json.
 type Config struct {
-	Listen     string       `json:"listen"`
-	SerialPort string       `json:"serialPort"` // "auto", "/dev/ttyUSB0", ...
-	Baud       int          `json:"baud"`
-	LaserWatts int          `json:"laserWatts"` // 10 or 20 (Ortur R2 model); 0 means 20
-	BedWidth   float64      `json:"bedWidth"`   // mm; overridden by GRBL $130/$131 when available
-	BedHeight  float64      `json:"bedHeight"`
-	AutoHome   bool         `json:"autoHome"` // home once after connecting (needs homing enabled, $22=1)
-	UI         UIConfig     `json:"ui"`
-	Camera     CameraConfig `json:"camera"`
-	Frame      FrameConfig  `json:"frame"`
-	Preset     gcode.Preset `json:"preset"`
+	Listen     string  `json:"listen"`
+	SerialPort string  `json:"serialPort"` // "auto", "/dev/ttyUSB0", ...
+	Baud       int     `json:"baud"`
+	LaserWatts int     `json:"laserWatts"` // 10 or 20 (Ortur R2 model); 0 means 20
+	BedWidth   float64 `json:"bedWidth"`   // mm work area; used when BedFromController is off
+	BedHeight  float64 `json:"bedHeight"`
+	// BedFromController takes the work area from GRBL $130/$131 when connected.
+	BedFromController bool `json:"bedFromController"`
+	// Origin is the corner where the machine's X0 Y0 is: front-left, front-right,
+	// back-left or back-right. Machine coordinates grow into the bed from there.
+	// The app itself always works with the front-left origin and converts at
+	// the serial boundary.
+	Origin   string       `json:"origin"`
+	AutoHome bool         `json:"autoHome"` // home once after connecting (needs homing enabled, $22=1)
+	UI       UIConfig     `json:"ui"`
+	Camera   CameraConfig `json:"camera"`
+	Frame    FrameConfig  `json:"frame"`
+	Preset   gcode.Preset `json:"preset"`
 }
 
 // UIConfig holds display and editing preferences of the web UI.
 type UIConfig struct {
-	SpeedUnit      string  `json:"speedUnit"`      // "mm/min" (diode) or "mm/s" (CO2, galvo); the controller always gets mm/min
+	SpeedUnit      string  `json:"speedUnit"`      // mm/min (diode), mm/s (CO2, galvo), in/min or in/s; the controller always gets mm/min
+	LengthUnit     string  `json:"lengthUnit"`     // mm or in, for displayed sizes
+	SnapObjects    bool    `json:"snapObjects"`    // snap to bed edges and objects
+	SnapGrid       bool    `json:"snapGrid"`       // snap to grid lines
+	NudgeCtrl      float64 `json:"nudgeCtrl"`      // mm per Ctrl+arrow key press
+	NudgeArrow     float64 `json:"nudgeArrow"`     // mm per arrow key press
+	NudgeShift     float64 `json:"nudgeShift"`     // mm per Shift+arrow key press
+	CameraView     string  `json:"cameraView"`     // color or bw
+	CameraRotate   bool    `json:"cameraRotate"`   // rotate the camera image 90 degrees
 	GridContrast   string  `json:"gridContrast"`   // low, medium, high
 	GridSpace      float64 `json:"gridSpace"`      // mm between grid lines
 	GridSnap       float64 `json:"gridSnap"`       // mm: snap to grid lines within this distance, 0 = off
@@ -49,8 +64,14 @@ type UIConfig struct {
 
 func (u UIConfig) validate() error {
 	switch {
-	case u.SpeedUnit != "mm/min" && u.SpeedUnit != "mm/s":
-		return errors.New("speed unit must be mm/min or mm/s")
+	case u.SpeedUnit != "mm/min" && u.SpeedUnit != "mm/s" && u.SpeedUnit != "in/min" && u.SpeedUnit != "in/s":
+		return errors.New("speed unit must be mm/min, mm/s, in/min or in/s")
+	case u.LengthUnit != "mm" && u.LengthUnit != "in":
+		return errors.New("length unit must be mm or in")
+	case u.CameraView != "color" && u.CameraView != "bw":
+		return errors.New("camera view must be color or bw")
+	case u.NudgeCtrl <= 0 || u.NudgeArrow <= 0 || u.NudgeShift <= 0 || u.NudgeCtrl > 100 || u.NudgeArrow > 100 || u.NudgeShift > 100:
+		return errors.New("move increments must be above 0 and at most 100 mm")
 	case u.GridContrast != "low" && u.GridContrast != "medium" && u.GridContrast != "high":
 		return errors.New("grid contrast must be low, medium or high")
 	case u.GridSpace < 1 || u.GridSpace > 100:
@@ -70,14 +91,16 @@ type FrameConfig struct {
 
 func DefaultConfig() Config {
 	return Config{
-		Listen:     ":8080",
-		SerialPort: "", // empty until the setup flow picks one
-		Baud:       115200,
-		LaserWatts: 20,
-		BedWidth:   300, // Ortur R2 20W: 300 × 190 mm (10W: 300 × 210)
-		BedHeight:  190,
-		UI:         UIConfig{SpeedUnit: "mm/min", GridContrast: "medium", GridSpace: 10, GridSnap: 2, ClickTolerance: 6, ObjectSnap: 8},
-		Frame:      FrameConfig{Power: 1, Speed: 3000},
+		Listen:            ":8080",
+		SerialPort:        "", // empty until the setup flow picks one
+		Baud:              115200,
+		LaserWatts:        20,
+		BedWidth:          300, // Ortur R2 20W: 300 × 190 mm (10W: 300 × 210)
+		BedHeight:         190,
+		BedFromController: true,
+		Origin:            "front-left",
+		UI:                UIConfig{SpeedUnit: "mm/min", LengthUnit: "mm", SnapObjects: true, SnapGrid: true, NudgeCtrl: 1, NudgeArrow: 5, NudgeShift: 20, CameraView: "color", GridContrast: "medium", GridSpace: 10, GridSnap: 2, ClickTolerance: 6, ObjectSnap: 8},
+		Frame:             FrameConfig{Power: 1, Speed: 3000},
 		Preset: gcode.Preset{
 			Name:         "Plywood 3 mm",
 			Cut:          gcode.Op{Power: 100, Speed: 300, Passes: 2},
@@ -218,6 +241,9 @@ func modelBed(watts int) (float64, float64) {
 func (s *Server) bed() (float64, float64) {
 	cfg := s.config()
 	w, h := cfg.BedWidth, cfg.BedHeight
+	if !cfg.BedFromController {
+		return w, h
+	}
 	if v, ok := s.m.Setting("$130"); ok && v > 0 {
 		w = v
 	}
@@ -225,6 +251,14 @@ func (s *Server) bed() (float64, float64) {
 		h = v
 	}
 	return w, h
+}
+
+// toMachine converts a program from bed space (front-left origin) to the
+// machine's own origin corner.
+func (s *Server) toMachine(lines []string) []string {
+	o := s.config().Origin
+	w, h := s.bed()
+	return gcode.Mirror(lines, strings.HasSuffix(o, "right"), strings.HasPrefix(o, "back"), w, h)
 }
 
 func (s *Server) preset() gcode.Preset {
@@ -431,7 +465,7 @@ func (s *Server) frame(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err)
 		return
 	}
-	s.run(w, "frame", "Frame", s.traceRect(b.MinX, b.MinY, b.MaxX, b.MaxY))
+	s.run(w, "frame", "Frame", s.toMachine(s.traceRect(b.MinX, b.MinY, b.MaxX, b.MaxY)))
 }
 
 // zone traces a user-drawn rectangle with the frame settings so the operator
@@ -452,7 +486,7 @@ func (s *Server) zone(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, fmt.Errorf("zone must be inside the bed (%.0f × %.0f mm)", bw, bh))
 		return
 	}
-	s.run(w, "frame", "Zone", s.traceRect(z.X, z.Y, z.X+z.W, z.Y+z.H))
+	s.run(w, "frame", "Zone", s.toMachine(s.traceRect(z.X, z.Y, z.X+z.W, z.Y+z.H)))
 }
 
 // requireHomed refuses moves in absolute bed coordinates until the laser has
@@ -497,7 +531,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	name := s.job.Name
 	s.mu.Unlock()
-	s.run(w, "job", name, lines)
+	s.run(w, "job", name, s.toMachine(lines))
 }
 
 func (s *Server) run(w http.ResponseWriter, kind, name string, lines []string) {
@@ -536,6 +570,21 @@ func (s *Server) jog(w http.ResponseWriter, r *http.Request) {
 		req.Feed = 3000
 	}
 	n := gcode.Num
+	o := s.config().Origin
+	fx, fy := strings.HasSuffix(o, "right"), strings.HasPrefix(o, "back")
+	bw, bh := s.bed()
+	if fx {
+		req.DX = -req.DX
+		if req.X != nil {
+			*req.X = bw - *req.X
+		}
+	}
+	if fy {
+		req.DY = -req.DY
+		if req.Y != nil {
+			*req.Y = bh - *req.Y
+		}
+	}
 	var cmd string
 	if req.X != nil && req.Y != nil {
 		cmd = "$J=G90 G21 X" + n(*req.X) + " Y" + n(*req.Y) + " F" + n(req.Feed)

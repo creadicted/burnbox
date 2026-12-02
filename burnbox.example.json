@@ -12,7 +12,15 @@
     "gridSpace": 10,
     "gridSnap": 2,
     "clickTolerance": 6,
-    "objectSnap": 8
+    "objectSnap": 8,
+    "lengthUnit": "mm",
+    "snapGrid": true,
+    "snapObjects": true,
+    "nudgeCtrl": 1,
+    "nudgeArrow": 5,
+    "nudgeShift": 20,
+    "cameraView": "color",
+    "cameraRotate": false
   },
   "camera": {},
   "frame": {
@@ -41,5 +49,7 @@
     "airAssist": true,
     "maxS": 1000,
     "travelSpeed": 6000
-  }
+  },
+  "bedFromController": true,
+  "origin": "front-left"
 }

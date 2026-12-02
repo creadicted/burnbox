@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { api, type Config, type ConfigResponse, type Op, type UIPrefs } from './api'
-import { prefsOf, speedFromUnit, speedToUnit } from './prefs'
+import { api, type Config, type ConfigResponse, type Op, type SpeedUnit } from './api'
+import { prefsOf, speedFromUnit, speedInput, speedToUnit } from './prefs'
 
 type StepProps = { draft: Config; setDraft: (c: Config) => void }
 
@@ -26,7 +26,7 @@ export function MaterialCard({ cfg, disabled, onSaved }: { cfg: ConfigResponse; 
   )
 }
 
-function MaterialForm({ draft, setDraft, unit }: StepProps & { unit: UIPrefs['speedUnit'] }) {
+function MaterialForm({ draft, setDraft, unit }: StepProps & { unit: SpeedUnit }) {
   const p = draft.preset
   const setOp = (k: 'cut' | 'score' | 'engrave', op: Op) => setDraft({ ...draft, preset: { ...p, [k]: op } })
   return (
@@ -63,12 +63,12 @@ function MaterialForm({ draft, setDraft, unit }: StepProps & { unit: UIPrefs['sp
   )
 }
 
-function OpRow({ label, sub, op, set, unit }: { label: string; sub: string; op: Op; set: (o: Op) => void; unit: UIPrefs['speedUnit'] }) {
+function OpRow({ label, sub, op, set, unit }: { label: string; sub: string; op: Op; set: (o: Op) => void; unit: SpeedUnit }) {
   return (
     <tr>
       <td><b>{label}</b><div className="muted small">{sub}</div></td>
       <td><input type="number" min={0} max={100} value={op.power} onChange={(e) => set({ ...op, power: +e.target.value })} /></td>
-      <td><input type="number" min={unit === 'mm/s' ? 0.5 : 10} max={unit === 'mm/s' ? 330 : 20000} step={unit === 'mm/s' ? 0.5 : 50}
+      <td><input type="number" {...speedInput(unit)}
         value={speedToUnit(op.speed, unit)} onChange={(e) => set({ ...op, speed: speedFromUnit(+e.target.value, unit) })} /></td>
       <td><input type="number" min={1} max={20} value={op.passes} onChange={(e) => set({ ...op, passes: +e.target.value })} /></td>
     </tr>

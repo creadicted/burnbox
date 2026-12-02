@@ -9,12 +9,12 @@ No layer tables, no 200 options.
 
 ## What it does
 
-- **Device settings** (laser, model, auto-home on connect, camera) and **Settings** (speed units mm/min or mm/s, grid and snapping), each with a menu on the left.
+- **Device settings** (laser, model, auto-home on connect, camera, work area and origin corner) and **Settings** (units, grid, snapping, arrow-key move increments, camera view), each with a menu on the left.
 - **Setup wizard**: finds the laser's USB serial port, connects, and shows what the
   controller reports (firmware, work area `$130/$131`, max power `$30`, laser mode `$32`,
   homing `$22`). Then pick a camera.
 
-**Orientation:** Burnbox assumes the laser homes to the **front-left** corner, which is X0 Y0, with Y growing toward the back. That is how the Ortur R2 is set up; the bed view labels the front edge and the home corner. Material settings live in the app sidebar.
+**Orientation:** the bed is always shown with the front at the bottom. The Ortur R2 homes to the **front-left** corner (X0 Y0, Y growing toward the back), which is the default. If your machine's origin is another corner, set it under Device settings, Work area; Burnbox then converts all coordinates it sends. Material settings live in the app sidebar.
 - **Open a file**: SVG (red lines cut, other colors engrave, changeable per color),
   PNG/JPG (dithered and raster-engraved), or G-code (sent as-is with its own settings).
 - **Place it**: drag the job on the bed preview. Anything that would leave the bed
