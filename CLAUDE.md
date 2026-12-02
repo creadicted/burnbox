@@ -29,5 +29,5 @@ Burnbox is a web control app for an Ortur R2 (GRBL) laser: a Go backend (serial 
 
 ## Workflow
 
-- Every task is delivered as its own pull request.
+- Every session is its own pull request.
 - Every PR must bump the version in `VERSION` (semver, starting at `0.0.1`) and add a matching entry at the top of `CHANGELOG.md` describing the change.
