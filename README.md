@@ -1,6 +1,6 @@
 # Burnbox
 
-A small, opinionated control app for the **Ortur R2 (20 W)**. It runs on a Raspberry Pi
+A small, opinionated control app for the **Ortur R2 (10 W or 20 W)**. It runs on a Raspberry Pi
 (or any Linux box) plugged into the laser over USB, and gives you a web UI you can use
 from anywhere on your network, so the laser can live in the garage.
 

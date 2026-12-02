@@ -21,6 +21,7 @@ export type Config = {
   listen: string
   serialPort: string
   baud: number
+  laserWatts?: number
   bedWidth: number
   bedHeight: number
   camera: CameraConfig

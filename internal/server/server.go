@@ -26,7 +26,8 @@ type Config struct {
 	Listen     string       `json:"listen"`
 	SerialPort string       `json:"serialPort"` // "auto", "/dev/ttyUSB0", ...
 	Baud       int          `json:"baud"`
-	BedWidth   float64      `json:"bedWidth"` // mm; overridden by GRBL $130/$131 when available
+	LaserWatts int          `json:"laserWatts"` // 10 or 20 (Ortur R2 model); 0 means 20
+	BedWidth   float64      `json:"bedWidth"`   // mm; overridden by GRBL $130/$131 when available
 	BedHeight  float64      `json:"bedHeight"`
 	Camera     CameraConfig `json:"camera"`
 	Frame      FrameConfig  `json:"frame"`
@@ -43,7 +44,8 @@ func DefaultConfig() Config {
 		Listen:     ":8080",
 		SerialPort: "", // empty until the setup flow picks one
 		Baud:       115200,
-		BedWidth:   300, // Ortur R2 20W: 300 × 190 mm
+		LaserWatts: 20,
+		BedWidth:   300, // Ortur R2 20W: 300 × 190 mm (10W: 300 × 210)
 		BedHeight:  190,
 		Frame:      FrameConfig{Power: 1, Speed: 3000},
 		Preset: gcode.Preset{
@@ -149,6 +151,14 @@ func fail(w http.ResponseWriter, code int, err error) {
 	json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 }
 
+// modelBed is the work area of the Ortur R2 variants.
+func modelBed(watts int) (float64, float64) {
+	if watts == 10 {
+		return 300, 210
+	}
+	return 300, 190
+}
+
 func (s *Server) bed() (float64, float64) {
 	cfg := s.config()
 	w, h := cfg.BedWidth, cfg.BedHeight
@@ -176,6 +186,17 @@ func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 		warnings = append(warnings, "Laser mode ($32) is off on the controller. Run $32=1 before cutting.")
 	}
 	cfg := s.config()
+	if cw, ok := s.m.Setting("$130"); ok {
+		if ch, ok := s.m.Setting("$131"); ok {
+			watts := 20
+			if cfg.LaserWatts == 10 {
+				watts = 10
+			}
+			if mw, mh := modelBed(watts); cw != mw || ch != mh {
+				warnings = append(warnings, fmt.Sprintf("The controller reports a %.0f × %.0f mm work area, but the %d W laser has %.0f × %.0f mm. Check $130/$131 or the laser model in Setup.", cw, ch, watts, mw, mh))
+			}
+		}
+	}
 	writeJSON(w, map[string]any{
 		"setUp":     cfg.SerialPort != "",
 		"config":    cfg,

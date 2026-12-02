@@ -31,7 +31,7 @@ function MaterialForm({ draft, setDraft }: StepProps) {
   return (
     <div>
       <p className="hint">
-        Starting values for 3 mm plywood on a 20 W diode. Run a small test cut and adjust.
+        Starting values for 3 mm plywood on a 20 W diode. A 10 W laser needs lower speeds. Run a small test cut and adjust.
       </p>
       <label>
         Material name

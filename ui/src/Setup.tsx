@@ -139,6 +139,18 @@ function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineS
           </li>
         ))}
       </ul>
+      <div className="row">
+        <b>Laser model</b>
+        <div className="seg">
+          {([10, 20] as const).map((w) => (
+            <button key={w} className={(draft.laserWatts || 20) === w ? 'on' : ''}
+              onClick={() => setDraft({ ...draft, laserWatts: w, bedWidth: 300, bedHeight: w === 10 ? 210 : 190 })}>
+              {w} W
+            </button>
+          ))}
+        </div>
+        <span className="muted small">work area 300 × {(draft.laserWatts || 20) === 10 ? 210 : 190} mm</span>
+      </div>
       <label className="inline">
         Baud rate
         <select value={draft.baud} onChange={(e) => setDraft({ ...draft, baud: +e.target.value })}>
