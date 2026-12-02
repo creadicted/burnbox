@@ -69,6 +69,7 @@ func loadConfig(p string) (server.Config, error) {
 	cfg := server.DefaultConfig()
 	b, err := os.ReadFile(p)
 	if errors.Is(err, os.ErrNotExist) {
+		cfg.MigratePresets()
 		out, _ := json.MarshalIndent(cfg, "", "  ")
 		if werr := os.WriteFile(p, append(out, '\n'), 0o644); werr == nil {
 			log.Printf("wrote default config to %s", p)
@@ -78,5 +79,7 @@ func loadConfig(p string) (server.Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	return cfg, json.Unmarshal(b, &cfg)
+	err = json.Unmarshal(b, &cfg)
+	cfg.MigratePresets()
+	return cfg, err
 }

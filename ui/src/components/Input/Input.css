@@ -1,8 +1,9 @@
 /* Shared by Input, Select and Textarea. */
 .bb-input {
-  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%;
+  background: var(--canvas); border: 1px solid var(--line); border-radius: var(--r-field); padding: 0 10px; width: 100%;
+  height: var(--h-field); color: var(--ink);
 }
-.bb-input:focus { outline: 2px solid #ff5a3655; border-color: var(--accent); }
+.bb-input:focus { outline: none; border-color: var(--engrave); }
 .bb-input:disabled { opacity: .45; }
-.bb-input--range { padding: 0; accent-color: var(--accent); }
-textarea.bb-input { line-height: 1.5; resize: vertical; }
+.bb-input--range { padding: 0; accent-color: var(--laser); border: 0; background: none; }
+textarea.bb-input { height: auto; padding: 8px 10px; line-height: 1.5; resize: vertical; }

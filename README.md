@@ -9,24 +9,25 @@ No layer tables, no 200 options.
 
 ## What it does
 
-- **Move panel** with a jog pad (step or hold-to-move), speed, go to X/Y, saved positions and a hold-to-fire button (max 10 % power) for focusing. Alt + arrow keys jog the laser.
-- **Device settings** (laser, model, auto-home on connect, basic settings such as job checklist, return to finish position, continuous framing, M7/M8 air assist and fast whitespace scan, camera, work area and origin corner) and **Settings** (units, grid, snapping, arrow-key move increments, camera view), each with a menu on the left.
-- **Setup wizard**: finds the laser's USB serial port, connects, and shows what the
-  controller reports (firmware, work area `$130/$131`, max power `$30`, laser mode `$32`,
-  homing `$22`). Then pick a camera.
+The UI follows one flow, **Place, Frame, Burn**, in a night scheme (default) or a light "Workshop" scheme (sun/moon button).
 
-**Orientation:** the bed is always shown with the front at the bottom. The Ortur R2 homes to the **front-left** corner (X0 Y0, Y growing toward the back), which is the default. If your machine's origin is another corner, set it under Device settings, Work area; Burnbox then converts all coordinates it sends. Material settings live in the app sidebar.
-- **Open a file**: SVG (red lines cut, other colors engrave, changeable per color),
-  PNG/JPG (dithered and raster-engraved), or G-code (sent as-is with its own settings).
-- **Place it**: drag the job on the bed preview. Anything that would leave the bed
-  (overscan included) is refused before the laser moves.
-- **Frame, Start, Pause/Resume, Stop**: frame traces the outline with a faint dot.
-  Stop is a feed hold followed by a soft reset, so the laser is off and position is kept.
-- **Live status**: position, state, progress and time left, streamed to every open browser.
-- **Camera**: streams a USB camera (via ffmpeg) or shows any network camera URL.
+- **Bed** with rulers, the chosen material as the bed colour (or a plain plate), grid and snapping, a camera underlay, and the laser head. Tools (single keys): Select `V`, Pan `H` (or Space + drag, wheel zooms), Measure `M`, Frame an area `Z`, Move laser `J`, Camera `C`, Material preview `W`, Grid and snap `G`, Open file `O`, Undo `Ctrl+Z` (job moves and resizes).
+- **Open a file**: SVG (red lines cut, other colors engrave, changeable per color), PNG/JPG (dithered and raster-engraved), or G-code (sent as-is with its own settings).
+- **Place it**: drag the job, nudge it with the arrow keys, scale it from a corner or the W field, type X/Y, centre it or move it to the laser. Anything that would leave the bed (overscan included) is refused before the laser moves.
+- **What happens**: one row per operation (Cut, Engrave lines, Engrave image) with power, speed and passes. Edits apply to this job only, with a live estimate.
+- **Materials**: pick a preset (nine typical starting values for a 20 W diode are included), create your own, or edit the values in the Machine sheet.
+- **Laser tab**: head position (type X/Y and press Enter), jog pad, step and speed, continuous jog, saved positions, and hold-to-fire (max 10 % power) for focusing. Alt + arrow keys jog from anywhere.
+- **Run bar**: three pre-flight checks, Frame, and hold-to-start (0.8 s). While burning: percent, time left, a two-part bar (engrave, cut), the current step, Pause/Resume and Stop. Afterwards: "Did it cut through?" with a one-click extra pass, Next file, Burn again. The red Stop button appears whenever the head moves and `Esc` triggers it.
+- **Machine sheet** (machine chip): serial ports and simulator, the controller's settings with one-click fixes for laser mode (`$32`) and homing (`$22`), camera (USB, network URL, none), and the material values. First launch opens it automatically.
+- **Settings guide** (book button): what every setting does, starting values per material, a test grid that burns as a normal job and saves the winning square into your material, and a fix-it table.
+- **Device settings** and **Preferences** (from the Machine sheet): laser model, auto-home, job checklist, return position, continuous framing, M7/M8, fast whitespace, origin corner, units, grid, snapping, nudge steps, camera view.
+- **Live status**: position, state, progress and time left, streamed to every open browser; the status bar shows firmware, port, bed, live `S`, air and how many browsers are watching.
+
+**Orientation:** the bed is always shown with the front at the bottom. The Ortur R2 homes to the **front-left** corner (X0 Y0, Y growing toward the back), which is the default. If your machine's origin is another corner, set it under Device settings, Work area; Burnbox then converts all coordinates it sends.
 
 Jobs run engrave first, then cuts, with inner contours cut before outer ones so parts
-don't drop before they're finished.
+don't drop before they're finished. Frame traces the outline with a faint dot; Stop is a
+feed hold followed by a soft reset, so the laser is off and position is kept.
 
 ## Run it on a notebook
 
@@ -55,9 +56,9 @@ installs and enables the systemd unit from `deploy/burnbox.service`, and starts 
 only writes `burnbox.json` if there isn't one yet, so redeploys keep your settings.
 Both commands end by printing the URL; `make url` prints it again.
 
-Open that URL (e.g. `http://raspberrypi.local:8080`) and follow the setup.
+Open that URL (e.g. `http://raspberrypi.local:8080`); the Machine sheet opens on first launch.
 
-The config lives in `burnbox.json` next to the binary and is written by the setup wizard.
+The config lives in `burnbox.json` next to the binary and is written when you save the Machine sheet.
 
 ## Develop
 

@@ -2,7 +2,8 @@ export type Point = { x: number; y: number }
 export type Bounds = { minX: number; minY: number; maxX: number; maxY: number; empty: boolean }
 
 export type Zone = { x: number; y: number; w: number; h: number }
-export type Op = { power: number; speed: number; passes: number }
+export type Op = { power: number; speed: number; passes: number; off?: boolean }
+export type Ops = { cut: Op; score: Op; engrave: Op }
 export type Preset = {
   name: string
   cut: Op
@@ -13,6 +14,13 @@ export type Preset = {
   airAssist: boolean
   maxS: number
   travelSpeed: number
+  category?: string
+  color?: string
+  grain?: boolean
+  dark?: boolean
+  note?: string
+  /** A seeded typical value that has not been tuned on this laser yet. */
+  starting?: boolean
 }
 
 export type SpeedUnit = 'mm/min' | 'mm/s' | 'in/min' | 'in/s'
@@ -56,6 +64,8 @@ export type Config = {
   checklist?: { enabled: boolean; items: string[] }
   finish?: { enabled: boolean; x: number; y: number }
   preset: Preset
+  presets: Preset[]
+  activePreset: string
 }
 
 export type ConfigResponse = {
@@ -95,15 +105,21 @@ export type MachineState = {
   program?: Progress
   homed: boolean
   firing: boolean
+  /** Browsers watching this machine. */
+  watchers: number
 }
 
 export type Layer = { op: 'cut' | 'engrave'; paths: Point[][] }
 export type Raster = { x: number; y: number; width: number; height: number; pixelSize: number; data: string }
 export type Design = { name: string; layers: Layer[]; raster?: Raster }
 
+export type GridCell = { power: number; speed: number; passes: number }
+/** Test grid: cells[row * cols + col], row 0 at the front. Squares are `cell` mm with `gap` mm between. */
+export type TestGrid = { mode: 'engrave' | 'cut'; cols: number; rows: number; cell: number; gap: number; cells: GridCell[] }
+
 export type Job = {
   name: string
-  source: 'design' | 'gcode'
+  source: 'design' | 'gcode' | 'testgrid'
   design?: Design
   analysis: {
     cuts: Point[][] | null
@@ -114,6 +130,11 @@ export type Job = {
     lines: number
   }
   offset: Point
+  /** Operations this job is generated with (material plus this job's own changes). Design jobs only. */
+  ops?: Ops
+  /** Why the job cannot run with the current material. */
+  problem?: string
+  grid?: TestGrid
 }
 
 export type PortInfo = { name: string; usb: boolean; vid?: string; pid?: string; product?: string; serial?: string; likely: boolean }
@@ -137,7 +158,15 @@ export const api = {
   clearJob: () => call<null>('DELETE', '/api/job'),
   uploadDesign: (d: Design) => call<Job>('POST', '/api/job/design', d),
   uploadGcode: (name: string, text: string) => call<Job>('POST', `/api/job/gcode?name=${encodeURIComponent(name)}`, text, true),
+  setJobOps: (o: Partial<Ops> & { reset?: boolean }) => call<Job>('POST', '/api/job/ops', o),
   setOffset: (p: Point) => call<Job>('POST', '/api/job/offset', p),
+  testGridSpec: (mode: TestGrid['mode']) => call<TestGrid>('GET', `/api/testgrid?mode=${mode}`),
+  testGrid: (mode: TestGrid['mode'], origin: Point) => call<Job>('POST', '/api/testgrid', { mode, origin }),
+  presets: () => call<{ presets: Preset[]; active: string }>('GET', '/api/presets'),
+  savePreset: (p: Preset) => call<{ presets: Preset[]; active: string }>('POST', '/api/presets', p),
+  deletePreset: (name: string) => call<{ presets: Preset[]; active: string }>('DELETE', `/api/presets?name=${encodeURIComponent(name)}`),
+  setActivePreset: (name: string) => call<ConfigResponse>('POST', '/api/presets/active', { name }),
+  setGrbl: (key: string, value: string) => call<MachineState>('POST', '/api/setup/grbl', { key, value }),
   frame: () => call<MachineState>('POST', '/api/frame'),
   zone: (z: Zone) => call<MachineState>('POST', '/api/zone', z),
   start: () => call<MachineState>('POST', '/api/start'),
@@ -152,6 +181,7 @@ export const api = {
   fireOff: () => call<MachineState>('POST', '/api/fire/off'),
   ports: () => call<{ ports: PortInfo[]; cameras: CameraDevice[] }>('GET', '/api/setup/ports'),
   connect: (port: string, baud: number) => call<{ port: string }>('POST', '/api/setup/connect', { port, baud }),
+  disconnect: () => call<{ ok: boolean }>('POST', '/api/setup/disconnect'),
   previewCamera: (c: CameraConfig) => call<CameraConfig>('POST', '/api/setup/camera', c),
   saveSetup: (c: Config) => call<ConfigResponse>('POST', '/api/setup', c),
 }

@@ -13,6 +13,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/konrad/burnbox/internal/gcode"
@@ -48,7 +49,10 @@ type Config struct {
 	FrameContinuous bool            `json:"frameContinuous"` // repeat the frame until stopped
 	Checklist       ChecklistConfig `json:"checklist"`
 	Finish          FinishConfig    `json:"finish"`
-	Preset          gcode.Preset    `json:"preset"`
+	// Preset is the active material, a copy of the entry of Presets named ActivePreset.
+	Preset       gcode.Preset   `json:"preset"`
+	Presets      []gcode.Preset `json:"presets"`
+	ActivePreset string         `json:"activePreset"`
 }
 
 // UIConfig holds display and editing preferences of the web UI.
@@ -112,6 +116,8 @@ type FrameConfig struct {
 	Speed float64 `json:"speed"` // mm/min
 }
 
+// DefaultConfig is the config of a fresh install. Call MigratePresets after
+// loading a file on top of it.
 func DefaultConfig() Config {
 	return Config{
 		Listen:            ":8080",
@@ -126,17 +132,7 @@ func DefaultConfig() Config {
 		Frame:             FrameConfig{Power: 1, Speed: 3000},
 		AirAssistCmd:      "M8",
 		Checklist:         ChecklistConfig{Items: []string{"Lid closed", "Air assist on", "Exhaust fan on", "Eye protection on"}},
-		Preset: gcode.Preset{
-			Name:         "Plywood 3 mm",
-			Cut:          gcode.Op{Power: 100, Speed: 300, Passes: 2},
-			Score:        gcode.Op{Power: 30, Speed: 1500, Passes: 1},
-			Engrave:      gcode.Op{Power: 35, Speed: 3000, Passes: 1},
-			LineInterval: 0.1,
-			Overscan:     3,
-			AirAssist:    true,
-			MaxS:         1000,
-			TravelSpeed:  6000,
-		},
+		Preset:            SeedPresets()[0],
 	}
 }
 
@@ -147,7 +143,17 @@ type Job struct {
 	Design   *gcode.Design  `json:"design,omitempty"`
 	Analysis gcode.Analysis `json:"analysis"`
 	Offset   gcode.Point    `json:"offset"`
-	lines    []string
+	// Ops are the operations the job is generated with: the material's, with
+	// the changes made for this job only (design jobs).
+	Ops *gcode.Ops `json:"ops,omitempty"`
+	// Problem is set when the job cannot run, e.g. the material switches off
+	// everything in it.
+	Problem string `json:"problem,omitempty"`
+	// Grid describes a generated test grid.
+	Grid  *gcode.TestGrid `json:"grid,omitempty"`
+	lines []string
+	raw   *gcode.Design // the design with raster data, to regenerate from
+	over  *gcode.Ops    // per-job changes of the operations
 }
 
 // Version is the running build's version, set by main.
@@ -160,8 +166,9 @@ type Server struct {
 	m       *grbl.Machine
 	cam     *camera
 
-	mu  sync.Mutex
-	job *Job
+	mu       sync.Mutex
+	job      *Job
+	watchers atomic.Int32 // browsers on the event stream
 }
 
 func New(cfg Config, cfgPath string, m *grbl.Machine) *Server {
@@ -215,6 +222,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/job/gcode", s.postGcode)
 	mux.HandleFunc("GET /api/job/gcode", s.getGcode)
 	mux.HandleFunc("POST /api/job/offset", s.postOffset)
+	mux.HandleFunc("POST /api/job/ops", s.postOps)
+	mux.HandleFunc("GET /api/testgrid", s.getTestGrid)
+	mux.HandleFunc("POST /api/testgrid", s.postTestGrid)
+	mux.HandleFunc("GET /api/presets", s.getPresets)
+	mux.HandleFunc("POST /api/presets", s.postPreset)
+	mux.HandleFunc("DELETE /api/presets", s.deletePreset)
+	mux.HandleFunc("POST /api/presets/active", s.postActivePreset)
+	mux.HandleFunc("POST /api/setup/grbl", s.postGrbl)
 	mux.HandleFunc("POST /api/frame", s.frame)
 	mux.HandleFunc("POST /api/zone", s.zone)
 	mux.HandleFunc("POST /api/start", s.start)
@@ -231,6 +246,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/camera/snapshot", s.cameraSnapshot)
 	mux.HandleFunc("GET /api/setup/ports", s.setupPorts)
 	mux.HandleFunc("POST /api/setup/connect", s.setupConnect)
+	mux.HandleFunc("POST /api/setup/disconnect", s.setupDisconnect)
 	mux.HandleFunc("POST /api/setup/camera", s.setupCamera)
 	mux.HandleFunc("POST /api/setup", s.setupSave)
 
@@ -338,6 +354,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 	ch, unsub := s.m.Subscribe()
 	defer unsub()
+	s.m.SetWatchers(int(s.watchers.Add(1)))
+	defer func() { s.m.SetWatchers(int(s.watchers.Add(-1))) }()
 	send := func(st grbl.State) {
 		b, _ := json.Marshal(st)
 		fmt.Fprintf(w, "data: %s\n\n", b)
@@ -407,18 +425,152 @@ func (s *Server) postDesign(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err)
 		return
 	}
-	lines, err := gcode.Generate(d, s.preset())
+	raw := d
+	if d.Raster != nil {
+		rc := *d.Raster
+		raw.Raster = &rc
+		d.Raster.Data = nil // the UI keeps its own preview image
+	}
+	seq := d.Sequence() // paths in burn order, for the progress preview
+	j := &Job{Name: d.Name, Source: "design", raw: &raw, Design: &seq}
+	if err := s.generate(j); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	s.setJob(w, j)
+}
+
+// generate (re)builds a design job's G-code and analysis with the active
+// material and the job's own changes.
+func (s *Server) generate(j *Job) error {
+	p := s.preset()
+	if j.over != nil {
+		p = p.WithOps(*j.over)
+	}
+	ops := p.Ops()
+	lines, err := gcode.Generate(*j.raw, p)
+	if err != nil {
+		return err
+	}
+	j.Ops, j.Problem, j.lines = &ops, "", lines
+	j.Analysis = gcode.Analyze(lines, s.config().Preset.TravelSpeed)
+	j.Analysis.Cuts = nil // the UI draws the design itself
+	return nil
+}
+
+// regenJob regenerates a loaded design job after the material changed.
+// resetOps drops the job's own changes. A job the new material cannot run is
+// kept but flagged, so Frame and Start refuse it.
+func (s *Server) regenJob(resetOps bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	j := s.job
+	if j == nil || j.raw == nil {
+		return
+	}
+	if resetOps {
+		j.over = nil
+	}
+	if err := s.generate(j); err != nil {
+		j.Problem = err.Error()
+		ops := s.preset().Ops()
+		j.Ops = &ops
+	}
+}
+
+// postOps changes the operations for the loaded job only.
+func (s *Server) postOps(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Cut, Score, Engrave *gcode.Op
+		Reset               bool
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	if s.m.Busy() {
+		fail(w, 409, errors.New("laser is busy"))
+		return
+	}
+	s.mu.Lock()
+	j := s.job
+	if j == nil || j.raw == nil {
+		s.mu.Unlock()
+		fail(w, 400, errors.New("no design loaded: G-code files keep their own settings"))
+		return
+	}
+	defer s.mu.Unlock()
+	cur := s.preset().Ops()
+	if j.over != nil {
+		cur = *j.over
+	}
+	for _, c := range []struct {
+		name string
+		in   *gcode.Op
+		dst  *gcode.Op
+	}{{"cut", req.Cut, &cur.Cut}, {"engrave lines", req.Score, &cur.Score}, {"engrave image", req.Engrave, &cur.Engrave}} {
+		if c.in == nil {
+			continue
+		}
+		if err := validOp(c.name, *c.in); err != nil {
+			fail(w, 400, err)
+			return
+		}
+		*c.dst = *c.in
+	}
+	if req.Reset {
+		j.over = nil
+	} else {
+		j.over = &cur
+	}
+	if err := s.generate(j); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	writeJSON(w, j)
+}
+
+func (s *Server) getTestGrid(w http.ResponseWriter, r *http.Request) {
+	g, err := gcode.NewTestGrid(r.URL.Query().Get("mode"))
 	if err != nil {
 		fail(w, 400, err)
 		return
 	}
-	j := &Job{Name: d.Name, Source: "design", lines: lines, Analysis: gcode.Analyze(lines, s.config().Preset.TravelSpeed)}
-	if d.Raster != nil {
-		d.Raster.Data = nil // the UI keeps its own preview image
+	writeJSON(w, g)
+}
+
+// postTestGrid loads a test grid as the job, lower-left corner at origin (bed
+// coordinates), so Frame, Start and Stop work as for any job.
+func (s *Server) postTestGrid(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Mode   string
+		Origin gcode.Point
 	}
-	j.Design = &d
-	j.Analysis.Cuts = nil // the UI draws the design itself
-	s.setJob(w, j)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	if s.m.Busy() {
+		fail(w, 409, errors.New("laser is busy"))
+		return
+	}
+	g, err := gcode.NewTestGrid(req.Mode)
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
+	lines := g.Generate(s.preset())
+	j := &Job{Name: "Test grid (" + g.Mode + ")", Source: "testgrid", Grid: &g, lines: lines, Analysis: gcode.Analyze(lines, s.config().Preset.TravelSpeed)}
+	gw, gh := g.Size()
+	bw, bh := s.bed()
+	e := j.Analysis.Extent
+	req.Origin.X = min(max(req.Origin.X, -e.MinX), bw-max(gw, e.MaxX))
+	req.Origin.Y = min(max(req.Origin.Y, -e.MinY), bh-max(gh, e.MaxY))
+	s.mu.Lock()
+	j.Offset = req.Origin
+	s.job = j
+	s.mu.Unlock()
+	writeJSON(w, j)
 }
 
 func (s *Server) postGcode(w http.ResponseWriter, r *http.Request) {
@@ -474,6 +626,9 @@ func (s *Server) placedJob() ([]string, gcode.Bounds, error) {
 	s.mu.Unlock()
 	if j == nil {
 		return nil, gcode.Bounds{}, errors.New("no job loaded")
+	}
+	if j.Problem != "" {
+		return nil, gcode.Bounds{}, errors.New(j.Problem)
 	}
 	b := j.Analysis.Bounds.Shift(j.Offset)
 	e := j.Analysis.Extent.Shift(j.Offset) // includes travel and raster overscan

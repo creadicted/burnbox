@@ -1,44 +1,174 @@
-import { useEffect, useState } from 'react'
-import { api, type ConfigResponse, type Job, type MachineState, type Zone } from '../../lib/api'
-import { fmtLen, prefsOf } from '../../lib/prefs'
-import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign } from '../../lib/importers'
-import {
-  Banner, Button, Card, Checkbox, CheckList, IconButton, IconSettings, IconSquareDashed, ToolButton,
-} from '../../components'
-import { Version } from '../version/Version'
-import { Bed } from './Bed'
-import { CameraCard } from './CameraCard'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, type ConfigResponse, type Design, type Job, type MachineState, type Op, type Point, type Zone } from '../../lib/api'
+import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ImageSettings } from '../../lib/importers'
+import { burnInfo } from '../../lib/progress'
+import { useScheme } from '../../lib/scheme'
+import { Banner, Button, IconArrowsMove, IconMaximize, Toast } from '../../components'
+import { MachineSheet } from '../machine/MachineSheet'
+import { SettingsGuide, type GuideTab } from '../guide/SettingsGuide'
+import { Bed, type BedView } from './Bed'
 import { ImportDialog, type Pending } from './ImportDialog'
-import { JobCard } from './JobCard'
-import { JobProgress } from './JobProgress'
-import { MachineCard } from './MachineCard'
-import { MachineStatus } from './MachineStatus'
-import { MaterialCard } from './MaterialCard'
+import { Inspector, type Tab } from './Inspector'
+import { MaterialPicker } from './MaterialPicker'
+import { RunBar } from './RunBar'
+import { StatusBar } from './StatusBar'
+import { ToolBar, type Tool } from './ToolBar'
+import { TopBar, type Step } from './TopBar'
+import { useLaser } from './useLaser'
 import './workspace.css'
 
 type Props = { cfg: ConfigResponse; machine: MachineState; onScreen: (s: 'device' | 'app') => void; onCfg: (c: ConfigResponse) => void }
 
+type ImageImport = { img: HTMLImageElement; name: string; opts: ImageSettings }
+type HistoryEntry = { offset: Point; design?: Design; preview?: string | null; image?: ImageImport | null }
+
+const DEFAULT_CHECKS = ['Lid closed', 'Air on', 'Plug in reach']
+const VIEW_KEY = 'bb-view'
+const loadView = (): BedView => {
+  try { return { material: true, grid: true, ...JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}'), camera: false } } catch { return { material: true, grid: true, camera: false } }
+}
+const scaleDesign = (d: Design, k: number): Design => ({ ...d, layers: d.layers.map((l) => ({ ...l, paths: l.paths.map((p) => p.map((q) => ({ x: q.x * k, y: q.y * k }))) })) })
+
 export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
+  const [scheme, toggleScheme] = useScheme()
   const [job, setJob] = useState<Job | null>(null)
   const [preview, setPreview] = useState<string | null>(() => localStorage.getItem('burnbox.preview'))
   const [pending, setPending] = useState<Pending | null>(null)
-  const [error, setError] = useState('')
-  const [confirmStart, setConfirmStart] = useState(false)
-  const [ticked, setTicked] = useState<Record<number, boolean>>({})
-  const checklist = cfg.config.checklist?.enabled ? cfg.config.checklist.items : []
-  const allTicked = checklist.every((_, i) => ticked[i])
-  const [tool, setTool] = useState<'zone' | null>(null)
+  const [toast, setToast] = useState<{ msg: string; error: boolean } | null>(null)
+  const [tab, setTab] = useState<Tab>('job')
+  const [tool, setTool] = useState<Tool>('select')
+  const [view, setViewState] = useState<BedView>(loadView)
   const [zone, setZone] = useState<Zone | null>(null)
+  const [sheet, setSheet] = useState<null | 'machine' | 'guide'>(!cfg.setUp ? 'machine' : null)
+  const [guideTab, setGuideTab] = useState<GuideTab>('basics')
+  const [guideSetting, setGuideSetting] = useState<string | undefined>()
+  const [matOpen, setMatOpen] = useState(false)
+  const [ticked, setTicked] = useState<Record<number, boolean>>({})
+  const [dismissed, setDismissed] = useState('')
+  const [zoom, setZoom] = useState(100)
+  const [fitKey, setFitKey] = useState(0)
+  const [history, setHistory] = useState<HistoryEntry[]>([])
+  const full = useRef<Design | null>(null) // the last design uploaded, with raster data
+  const image = useRef<ImageImport | null>(null) // what a raster job was made from, to rescale it
+  const input = useRef<HTMLInputElement>(null)
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => { api.job().then(setJob).catch(() => {}) }, [])
 
-  const act = async (f: () => Promise<unknown>) => {
-    setError('')
-    try { await f() } catch (e) { setError((e as Error).message) }
+  const notify = useCallback((msg: string, error = false) => {
+    setToast({ msg, error })
+    clearTimeout(toastTimer.current)
+    toastTimer.current = setTimeout(() => setToast(null), error ? 7000 : 3500)
+  }, [])
+  const act = useCallback(async (f: () => Promise<unknown>) => {
+    try { await f() } catch (e) { notify((e as Error).message, true) }
+  }, [notify])
+
+  const setView = (p: Partial<BedView>) => setViewState((v) => {
+    const next = { ...v, ...p }
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify({ ...next, camera: false })) } catch { /* private mode */ }
+    return next
+  })
+
+  // ---- machine state ----
+  const prog = machine.program
+  const running = !!prog?.running
+  const kind = running ? prog!.kind : ''
+  const paused = !!prog?.paused
+  const laser = useLaser(cfg, machine, act)
+  const canMove = laser.canMove
+  const canRun = canMove && !!job && !job.problem
+  const pct = prog && prog.total ? (prog.acked / prog.total) * 100 : 0
+  const moving = running || machine.firing || ['Run', 'Jog', 'Home'].includes(machine.status.split(':')[0])
+  const cameraSrc = cfg.config.camera?.device ? '/api/camera/stream' : cfg.config.camera?.url || null
+
+  // Pre-flight ticks stay for the session; a reconnect or another material resets them.
+  useEffect(() => { setTicked({}) }, [machine.connected, cfg.config.activePreset])
+  const checks = cfg.config.checklist?.enabled && cfg.config.checklist.items.length ? cfg.config.checklist.items : DEFAULT_CHECKS
+
+  // Finished job report, until dismissed.
+  const result = useMemo(() => {
+    if (!prog || prog.running || prog.kind !== 'job' || !job || prog.startedAt === dismissed) return null
+    const end = prog.finishedAt ? new Date(prog.finishedAt).getTime() : Date.now()
+    return { name: prog.name, seconds: (end - new Date(prog.startedAt).getTime()) / 1000, error: prog.error, pct: prog.total ? (prog.acked / prog.total) * 100 : 0 }
+  }, [prog, job, dismissed])
+  const dismiss = useCallback(() => { if (prog) setDismissed(prog.startedAt) }, [prog])
+
+  const burning = kind === 'job'
+  const burnFrac = burning ? pct / 100 : result ? (result.error ? result.pct / 100 : 1) : null
+  const info = useMemo(() => burnInfo(job, cfg.preset, burnFrac ?? 0), [job, cfg.preset, burnFrac])
+  const step: Step = burning || result ? 'burn' : kind === 'frame' ? 'frame' : 'place'
+
+  // ---- job editing ----
+  const pushHistory = (e: HistoryEntry) => setHistory((h) => [...h.slice(-29), e])
+  const canResize = !!job && job.source === 'design' && (!job.design?.raster || !!image.current)
+
+  const moveJob = (p: Point, record = true) => act(async () => {
+    const before = job?.offset
+    const j = await api.setOffset(p)
+    if (record && before) pushHistory({ offset: before })
+    setJob(j)
+  })
+
+  const resetPreview = () => { setPreview(null); localStorage.removeItem('burnbox.preview') }
+  const keepPreview = (p: string) => { setPreview(p); try { localStorage.setItem('burnbox.preview', p) } catch { /* too big to keep */ } }
+
+  const resizeJob = (k: number, anchor: Point) => act(async () => {
+    if (!job || !job.design || !job.analysis.bounds) return
+    const e = job.analysis.extent
+    const o = job.offset
+    const nOff = { x: anchor.x - k * (anchor.x - o.x), y: anchor.y - k * (anchor.y - o.y) }
+    const inBed = (x: number, y: number) => x >= -0.01 && y >= -0.01 && x <= cfg.bedWidth + 0.01 && y <= cfg.bedHeight + 0.01
+    if (!e.empty && !(inBed(nOff.x + k * e.minX, nOff.y + k * e.minY) && inBed(nOff.x + k * e.maxX, nOff.y + k * e.maxY))) throw new Error('That size does not fit on the bed')
+    const entry: HistoryEntry = { offset: o, design: full.current ?? job.design, preview, image: image.current }
+    let next: Job
+    if (job.design.raster) {
+      const im = image.current!
+      const opts = { ...im.opts, widthMM: im.opts.widthMM * k }
+      const r = imageToDesign(im.name, im.img, opts, cfg.preset.lineInterval)
+      image.current = { ...im, opts }
+      full.current = r.design
+      keepPreview(r.preview)
+      next = await api.uploadDesign(r.design)
+    } else {
+      const d = scaleDesign(full.current ?? job.design, k)
+      full.current = d
+      next = await api.uploadDesign(d)
+    }
+    next = await api.setOffset(nOff)
+    pushHistory(entry)
+    setJob(next)
+  })
+  const setWidth = (mm: number) => {
+    if (!job) return
+    const b = job.analysis.bounds
+    const w = b.maxX - b.minX
+    if (w > 0) resizeJob(mm / w, { x: b.minX + job.offset.x, y: b.minY + job.offset.y })
   }
 
+  const undo = () => act(async () => {
+    const e = history[history.length - 1]
+    if (!e || !job || running) return
+    setHistory((h) => h.slice(0, -1))
+    if (e.design) {
+      full.current = e.design
+      image.current = e.image ?? null
+      if (e.preview) keepPreview(e.preview); else if (e.preview === null) resetPreview()
+      await api.uploadDesign(e.design)
+    }
+    setJob(await api.setOffset(e.offset))
+  })
+
+  const setOps = (o: { cut?: Op; score?: Op; engrave?: Op }) => act(async () => setJob(await api.setJobOps(o)))
+
+  const clearJob = () => act(async () => {
+    await api.clearJob()
+    setJob(null); setZone(null); setHistory([]); full.current = null; image.current = null
+    resetPreview(); dismiss()
+  })
+
+  // ---- files ----
   const openFile = async (file: File) => {
-    setError('')
     const lower = file.name.toLowerCase()
     try {
       if (lower.endsWith('.svg')) {
@@ -50,57 +180,74 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
         const img = await loadImage(file)
         setPending({ kind: 'image', file, img, widthMM: Math.min(100, cfg.bedWidth - 10), invert: false, threshold: 128, dither: true })
       } else if (/\.(gcode|nc|gc|ngc|txt)$/.test(lower)) {
-        const j = await api.uploadGcode(file.name, await file.text())
-        setJob(j)
-        setPreview(null)
-        localStorage.removeItem('burnbox.preview')
+        setJob(await api.uploadGcode(file.name, await file.text()))
+        afterLoad(null)
       } else {
         throw new Error('Use SVG, PNG/JPG or G-code files')
       }
-    } catch (e) {
-      setError((e as Error).message)
-    }
+    } catch (e) { notify((e as Error).message, true) }
   }
-
+  const afterLoad = (d: Design | null, imp: ImageImport | null = null) => {
+    full.current = d; image.current = imp; setHistory([]); setZone(null); dismiss(); setTab('job')
+  }
   const loadPending = async () => {
     if (!pending) return
     await act(async () => {
       if (pending.kind === 'svg') {
-        setJob(await api.uploadDesign(svgToDesign(pending.svg, pending.ops)))
-        setPreview(null)
-        localStorage.removeItem('burnbox.preview')
+        const d = svgToDesign(pending.svg, pending.ops)
+        setJob(await api.uploadDesign(d))
+        resetPreview(); afterLoad(d)
       } else {
-        const r = imageToDesign(pending.file.name, pending.img, pending, cfg.preset.lineInterval)
+        const opts: ImageSettings = { widthMM: pending.widthMM, invert: pending.invert, threshold: pending.threshold, dither: pending.dither }
+        const r = imageToDesign(pending.file.name, pending.img, opts, cfg.preset.lineInterval)
         setJob(await api.uploadDesign(r.design))
-        setPreview(r.preview)
-        try { localStorage.setItem('burnbox.preview', r.preview) } catch { /* too big to keep */ }
+        keepPreview(r.preview); afterLoad(r.design, { img: pending.img, name: pending.file.name, opts })
       }
       setPending(null)
     })
   }
 
-  const prog = machine.program
-  const running = !!prog?.running
-  const jobRunning = running && prog?.kind === 'job'
-  const paused = !!prog?.paused
-  const alarm = machine.status.startsWith('Alarm')
-  const needHome = machine.connected && !machine.homed && machine.settings?.$22 === '1'
-  const canMove = machine.connected && !running && !alarm && !needHome
-  const canRun = canMove && !!job
-  const unit = prefsOf(cfg.config).lengthUnit
+  // ---- run controls ----
+  const stop = useCallback(() => {
+    api.fireOff().catch(() => {})
+    api.stop().catch((e) => notify((e as Error).message, true))
+  }, [notify])
+  const reconnect = () => act(() => api.connect(cfg.config.serialPort, cfg.config.baud || 115200))
+  const openGuide = (t: GuideTab = 'basics', setting?: string) => { setGuideTab(t); setGuideSetting(setting); setSheet('guide'); setMatOpen(false) }
 
+  // ---- keys ----
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    if (e.key === 'Escape') {
+      if (running || machine.firing) { e.preventDefault(); stop() } else if (matOpen) setMatOpen(false)
+      return
+    }
+    const t = e.target as HTMLElement | null
+    if (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return
+    if (e.metaKey || e.altKey) return
+    if ((e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return }
+    if (e.ctrlKey || sheet || pending) return
+    const k = e.key.toLowerCase()
+    const map: Record<string, () => void> = {
+      v: () => setTool('select'), h: () => setTool('pan'), m: () => setTool('measure'), z: () => setTool('zone'),
+      j: () => setTab('laser'), w: () => setView({ material: !view.material }), g: () => setView({ grid: !view.grid }),
+      o: () => input.current?.click(),
+      c: () => { if (cameraSrc) setView({ camera: !view.camera }) },
+    }
+    if (map[k]) { e.preventDefault(); map[k]() }
+  }
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', f, true)
+    return () => window.removeEventListener('keydown', f, true)
+  }, [])
+
+  const head = laser.pos
   return (
     <div className="app">
-      <header className="top">
-        <div className="brand"><span className="dot" />Burnbox</div>
-        <MachineStatus m={machine} name={cfg.config.name} watts={cfg.config.laserWatts || 20} />
-        <IconButton variant="ghost" size="sm" label="Device settings" icon={<IconSettings size={18} />} onClick={() => onScreen('device')} />
-        <span className="grow" />
-        <Version />
-        <span className="muted small">{cfg.preset.name}</span>
-        <Button variant="ghost" size="sm" onClick={() => onScreen('app')}>Settings</Button>
-      </header>
-
+      <TopBar cfg={cfg} machine={machine} step={step} scheme={scheme} moving={moving} pct={pct}
+        onMaterial={() => setMatOpen((o) => !o)} onMachine={() => { setMatOpen(false); setSheet('machine') }} onGuide={() => openGuide()}
+        onScheme={toggleScheme} onStop={stop} onReconnect={reconnect} />
       {cfg.warnings.map((w) => <Banner key={w} tone="warn">{w}</Banner>)}
       {machine.alarm && (
         <Banner tone="danger">
@@ -110,103 +257,60 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
           <Button size="sm" variant="ghost" onClick={() => act(api.unlock)}>Unlock</Button>
         </Banner>
       )}
-      {error && <Banner tone="danger" onClick={() => setError('')}>{error}</Banner>}
+      {!machine.connected && cfg.setUp && machine.message && <Banner tone="warn">{machine.message}</Banner>}
 
-      <main className="layout">
-        <Card as="nav" className="tools" aria-label="Tools">
-          <ToolButton active={tool === 'zone'} title="Zone: drag on the bed to mark an area" icon={<IconSquareDashed size={22} />}
-            onClick={() => setTool(tool === 'zone' ? null : 'zone')}>
-            Zone
-          </ToolButton>
-          {tool === 'zone' && (
-            <div className="tool-panel">
-              {zone ? (
-                <>
-                  <div className="muted small">{fmtLen(zone.w, unit, 0)} × {fmtLen(zone.h, unit, 0)} at {zone.x.toFixed(0)}, {zone.y.toFixed(0)} mm</div>
-                  <Button variant="ghost" size="sm" onClick={() => setZone(null)}>Clear</Button>
-                </>
-              ) : (
-                <div className="muted small">Drag on the bed to place a zone.</div>
-              )}
-            </div>
+      <main className="main">
+        <section className="stage">
+          <Bed cfg={cfg} job={job} preview={preview} machine={machine} locked={running} tool={tool} view={view}
+            burn={burnFrac !== null ? info.burn : null} zone={zone} onZone={setZone} canResize={canResize}
+            fitKey={fitKey} onZoom={setZoom} cameraSrc={cameraSrc}
+            onMove={(p) => moveJob(p)} onResize={resizeJob} onFile={openFile} />
+          <ToolBar tool={tool} onTool={setTool} laserTab={tab === 'laser'} onLaser={() => setTab(tab === 'laser' ? 'job' : 'laser')}
+            camera={view.camera} cameraAvailable={!!cameraSrc} onCamera={() => setView({ camera: !view.camera })}
+            material={view.material} onMaterial={() => setView({ material: !view.material })}
+            grid={view.grid} onGrid={() => setView({ grid: !view.grid })}
+            onOpen={() => input.current?.click()} canUndo={history.length > 0 && !running} onUndo={undo} />
+          <div className="zoom">
+            <span className="chip static mono" title="Zoom (mouse wheel)">{zoom} %</span>
+            <button type="button" className="chip" onClick={() => setFitKey((k) => k + 1)}><IconMaximize size={14} />Fit bed</button>
+          </div>
+          <button type="button" className="pos" onClick={() => setTab('laser')} title="Laser position. Click to move the laser.">
+            <i className={`dot${machine.connected ? '' : ' is-off'}${running || machine.firing ? ' is-run' : ''}${paused ? ' is-hold' : ''}`} />
+            <span className="mono">X {head.x.toFixed(1)} Y {head.y.toFixed(1)}</span>
+            <IconArrowsMove size={16} className="muted" />
+          </button>
+          {toast && <Toast tone={toast.error ? 'error' : 'info'} onClose={() => setToast(null)}>{toast.msg}</Toast>}
+          {matOpen && (
+            <MaterialPicker cfg={cfg} disabled={running} onClose={() => setMatOpen(false)} onCfg={onCfg} onNotify={notify}
+              onEdit={() => { setMatOpen(false); setSheet('machine') }} onGuide={() => openGuide('basics')} onGrid={() => openGuide('grid')} />
           )}
-        </Card>
+        </section>
 
-        <Card as="section" className="stage">
-          <Bed cfg={cfg} job={job} preview={preview} machine={machine} locked={running}
-            tool={tool} zone={zone} onZone={setZone}
-            onMove={(p) => act(async () => setJob(await api.setOffset(p)))} onFile={openFile} />
-        </Card>
-
-        <aside className="side">
-          <JobCard unit={unit} job={job} onFile={openFile} onClear={() => act(async () => { await api.clearJob(); setJob(null) })} disabled={running} />
-
-          <Card className="controls">
-            {jobRunning ? (
-              <>
-                <JobProgress p={prog!} est={job?.analysis.estSeconds ?? 0} />
-                <div className="btns">
-                  {paused ? (
-                    <Button variant="primary" size="lg" onClick={() => act(api.resume)}>Resume</Button>
-                  ) : (
-                    <Button size="lg" onClick={() => act(api.pause)}>Pause</Button>
-                  )}
-                  <Button variant="danger" size="lg" onClick={() => act(api.stop)}>Stop</Button>
-                </div>
-              </>
-            ) : confirmStart ? (
-              <div className="confirm">
-                {checklist.length ? (
-                  <>
-                    <p><b>Before you start</b></p>
-                    <CheckList>
-                      {checklist.map((it, i) => (
-                        <Checkbox key={i} checked={!!ticked[i]} label={it} onChange={(e) => setTicked({ ...ticked, [i]: e.target.checked })} />
-                      ))}
-                    </CheckList>
-                  </>
-                ) : (
-                  <p><b>Ready to fire?</b> Lid closed, air assist on, material flat, and someone can reach the power switch or smart plug.</p>
-                )}
-                <div className="btns">
-                  <Button variant="ghost" onClick={() => setConfirmStart(false)}>Cancel</Button>
-                  <Button variant="fire" size="lg" disabled={!allTicked} onClick={() => { setConfirmStart(false); act(api.start) }}>Start job</Button>
-                </div>
-              </div>
-            ) : (
-              <>
-                {prog && !prog.running && prog.kind === 'job' && (
-                  <p className={prog.error ? 'error small' : 'ok small'}>
-                    Last job: {prog.error ? `stopped (${prog.error})` : 'finished'}
-                  </p>
-                )}
-                {needHome && !running && (
-                  <p className="warn small">
-                    Head position unknown. <Button size="sm" onClick={() => act(api.home)}>Home first</Button>
-                  </p>
-                )}
-                <div className="btns">
-                  <Button disabled={!canRun} onClick={() => act(api.frame)}>Frame</Button>
-                  {tool === 'zone' && zone ? (
-                    <Button variant="primary" size="lg" disabled={!canMove} onClick={() => act(() => api.zone(zone))}>Run zone</Button>
-                  ) : (
-                    <Button variant="fire" size="lg" disabled={!canRun} onClick={() => { setTicked({}); setConfirmStart(true) }}>Start</Button>
-                  )}
-                </div>
-                {running && <Button variant="danger" className="stop-all" onClick={() => act(api.stop)}>Stop {prog?.kind}</Button>}
-              </>
-            )}
-          </Card>
-
-          <MaterialCard key={JSON.stringify(cfg.config.preset)} cfg={cfg} disabled={running} onSaved={onCfg} />
-          <MachineCard cfg={cfg} m={machine} act={act} />
-          <CameraCard cfg={cfg} />
-        </aside>
+        <Inspector cfg={cfg} machine={machine} job={job} preview={preview} tab={tab} onTab={setTab} running={running} canResize={canResize}
+          laser={laser} act={act} onOpen={() => input.current?.click()} onClear={clearJob}
+          onMove={(p) => moveJob(p)} onWidth={setWidth} onOps={setOps} onGuide={() => openGuide('basics', 'Power')}>
+          <RunBar cfg={cfg} machine={machine} job={job} checks={checks} defaultChecks={checks === DEFAULT_CHECKS} ticked={ticked} onTick={(i) => setTicked((t) => ({ ...t, [i]: !t[i] }))}
+            info={info} pct={pct} result={result} zoneReady={tool === 'zone' && !!zone} canRun={canRun} canMove={canMove} needHome={laser.needHome}
+            onFrame={() => act(api.frame)} onZone={() => zone && act(() => api.zone(zone))} onStart={() => act(api.start)}
+            onPause={() => act(api.pause)} onResume={() => act(api.resume)} onStop={stop} onHome={() => act(api.home)}
+            onNext={() => { clearJob(); setTimeout(() => input.current?.click(), 50) }} onAgain={dismiss} onMoreCut={(c) => setOps({ cut: c })} />
+        </Inspector>
       </main>
 
-      {pending && (
-        <ImportDialog pending={pending} setPending={setPending} onLoad={loadPending} onCancel={() => setPending(null)} />
+      <StatusBar cfg={cfg} machine={machine} />
+
+      <input ref={input} type="file" hidden accept=".svg,.png,.jpg,.jpeg,.webp,.bmp,.gif,.gcode,.nc,.gc,.ngc"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) openFile(f); e.target.value = '' }} />
+
+      {sheet === 'machine' && (
+        <MachineSheet cfg={cfg} machine={machine} firstRun={!cfg.setUp} onClose={() => setSheet(null)} onSaved={onCfg}
+          onSettings={(k) => { setSheet(null); onScreen(k) }} onGuide={(t) => openGuide(t)} onNotify={notify} />
       )}
+      {sheet === 'guide' && (
+        <SettingsGuide cfg={cfg} machine={machine} job={job} initialTab={guideTab} initialSetting={guideSetting} onClose={() => setSheet(null)} onCfg={onCfg}
+          onJob={(j) => { setJob(j); afterLoad(null); resetPreview(); setTab('job') }} onNotify={(m) => notify(m)} />
+      )}
+      {pending && <ImportDialog pending={pending} setPending={setPending} onLoad={loadPending} onCancel={() => setPending(null)} />}
     </div>
   )
 }

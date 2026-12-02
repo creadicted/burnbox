@@ -12,6 +12,16 @@ type Op struct {
 	Power  float64 `json:"power"`  // percent of max power
 	Speed  float64 `json:"speed"`  // mm/min
 	Passes int     `json:"passes"` // >= 1
+	// Off marks an operation the material cannot do (no cut on slate).
+	// Generate skips it.
+	Off bool `json:"off,omitempty"`
+}
+
+// Ops are the three operations of a material.
+type Ops struct {
+	Cut     Op `json:"cut"`
+	Score   Op `json:"score"`
+	Engrave Op `json:"engrave"`
 }
 
 // Preset is the single parameter set the tool works with.
@@ -25,9 +35,25 @@ type Preset struct {
 	AirAssist    bool    `json:"airAssist"`    // switch M8/M9
 	MaxS         float64 `json:"maxS"`         // GRBL $30, S value for 100 %
 	TravelSpeed  float64 `json:"travelSpeed"`  // mm/min, for estimates
+	// Look and notes of a material in the picker.
+	Category string `json:"category,omitempty"` // Wood, Plastic, Paper and leather, Stone and metal, Custom
+	Color    string `json:"color,omitempty"`    // bed colour while previewing the material
+	Grain    bool   `json:"grain,omitempty"`    // draw wood grain
+	Dark     bool   `json:"dark,omitempty"`     // dark material: light grid
+	Note     string `json:"note,omitempty"`
+	Starting bool   `json:"starting,omitempty"` // a seeded starting value, not yet tuned
 	// Device settings filled in at runtime, not part of the saved material.
 	AirAssistCmd    string  `json:"-"` // "M7" or "M8" (default)
 	WhitespaceSpeed float64 `json:"-"` // mm/min through blank raster runs when faster than the engrave speed, 0 = off
+}
+
+// Ops returns the three operations of the preset.
+func (p Preset) Ops() Ops { return Ops{Cut: p.Cut, Score: p.Score, Engrave: p.Engrave} }
+
+// WithOps returns the preset with its operations replaced.
+func (p Preset) WithOps(o Ops) Preset {
+	p.Cut, p.Score, p.Engrave = o.Cut, o.Score, o.Engrave
+	return p
 }
 
 func (p Preset) airOn() string {
@@ -62,6 +88,28 @@ type Design struct {
 	Raster *Raster `json:"raster,omitempty"`
 }
 
+// Sequence returns the design with its vector paths in the order Generate
+// burns them (per operation), so a preview can show progress along them.
+func (d Design) Sequence() Design {
+	out := Design{Name: d.Name, Raster: d.Raster, Layers: []Layer{}}
+	for _, opName := range []string{"engrave", "cut"} {
+		var paths [][]Point
+		for _, l := range d.Layers {
+			if l.Op == opName {
+				for _, pa := range l.Paths {
+					if len(pa) > 1 {
+						paths = append(paths, pa)
+					}
+				}
+			}
+		}
+		if len(paths) > 0 {
+			out.Layers = append(out.Layers, Layer{Op: opName, Paths: Order(paths)})
+		}
+	}
+	return out
+}
+
 func (p Preset) s(op Op, frac float64) string {
 	return Num(math.Round(op.Power / 100 * p.MaxS * frac))
 }
@@ -78,7 +126,7 @@ func Generate(d Design, p Preset) ([]string, error) {
 		out = append(out, p.airOn())
 	}
 	empty := true
-	if r := d.Raster; r != nil && r.Width > 0 && r.Height > 0 {
+	if r := d.Raster; r != nil && r.Width > 0 && r.Height > 0 && !p.Engrave.Off {
 		if len(r.Data) != r.Width*r.Height {
 			return nil, fmt.Errorf("raster data has %d bytes, want %d", len(r.Data), r.Width*r.Height)
 		}
@@ -101,12 +149,15 @@ func Generate(d Design, p Preset) ([]string, error) {
 		if len(paths) == 0 {
 			continue
 		}
-		empty = false
 		op := p.Score
 		if opName == "cut" {
 			op = p.Cut
 		}
-		paths = order(paths)
+		if op.Off {
+			continue
+		}
+		empty = false
+		paths = Order(paths)
 		for pass := 0; pass < max(1, op.Passes); pass++ {
 			out = append(out, fmt.Sprintf("M4 S0 ; %s pass %d", opName, pass+1))
 			for _, pa := range paths {
@@ -120,7 +171,7 @@ func Generate(d Design, p Preset) ([]string, error) {
 		}
 	}
 	if empty {
-		return nil, fmt.Errorf("design is empty")
+		return nil, fmt.Errorf("design is empty, or every operation in it is switched off for this material")
 	}
 	out = append(out, "M5")
 	if p.AirAssist {
@@ -195,9 +246,9 @@ func raster(r *Raster, p Preset) []string {
 	return out
 }
 
-// order puts nested paths before the paths that contain them, then picks the
+// Order puts nested paths before the paths that contain them, then picks the
 // nearest next path to keep travel short.
-func order(paths [][]Point) [][]Point {
+func Order(paths [][]Point) [][]Point {
 	type item struct {
 		pts   []Point
 		b     Bounds

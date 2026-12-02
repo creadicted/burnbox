@@ -1,17 +1,17 @@
 .bb-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
-  padding: 9px 14px; cursor: pointer; transition: background .15s, transform .05s, border-color .15s;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--h-control);
+  background: var(--control); border: 1px solid var(--line); border-radius: var(--r-control);
+  padding: 0 12px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s;
 }
-.bb-btn:hover:not(:disabled) { border-color: #444754; background: #262830; }
-.bb-btn:active:not(:disabled) { transform: scale(.98); }
+.bb-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--control) 80%, var(--ink) 8%); }
 .bb-btn:disabled { opacity: .4; cursor: not-allowed; }
-.bb-btn--sm { padding: 5px 10px; font-size: 13px; border-radius: 8px; }
-.bb-btn--lg { padding: 14px 18px; font-size: 16px; flex: 1; }
+.bb-btn--sm { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 7px; }
+.bb-btn--lg { height: var(--h-big); padding: 0 18px; font-size: var(--fs-strong); font-weight: 600; border-radius: var(--r-panel); flex: 1; }
 .bb-btn--ghost { background: transparent; }
-.bb-btn--primary { background: var(--text); color: #111; border-color: var(--text); font-weight: 600; }
-.bb-btn--primary:hover:not(:disabled) { background: #fff; color: #111; }
-.bb-btn--fire { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
-.bb-btn--fire:hover:not(:disabled) { background: #ff7152; border-color: #ff7152; color: #fff; }
-.bb-btn--danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 700; }
-.bb-btn--danger:hover:not(:disabled) { background: #ff6573; border-color: #ff6573; color: #fff; }
+.bb-btn--primary { background: var(--ink); color: var(--canvas); border-color: var(--ink); font-weight: 600; }
+.bb-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 88%, var(--canvas)); }
+.bb-btn--fire { background: var(--laser); border-color: var(--laser); color: #fff; font-weight: 600; }
+.bb-btn--fire:hover:not(:disabled) { background: color-mix(in srgb, var(--laser) 85%, #fff); }
+.bb-btn--danger { background: var(--stop); border-color: var(--stop); color: #fff; font-weight: 600; }
+.bb-btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--stop) 85%, #fff); }
+.bb-btn--active { background: var(--engrave); border-color: var(--engrave); color: #fff; }

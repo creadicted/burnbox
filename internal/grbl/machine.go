@@ -59,6 +59,8 @@ type State struct {
 	Homed bool `json:"homed"`
 	// Firing is true while the laser is switched on by Fire (focusing aid).
 	Firing bool `json:"firing"`
+	// Watchers is how many browsers are connected to the state stream.
+	Watchers int `json:"watchers"`
 }
 
 // Opener opens the serial line; it returns the port and its display name.
@@ -144,6 +146,9 @@ func (m *Machine) update(f func(*State)) {
 		}
 	}
 }
+
+// SetWatchers records how many browsers watch the machine.
+func (m *Machine) SetWatchers(n int) { m.update(func(s *State) { s.Watchers = n }) }
 
 // Setting returns a GRBL $ setting as a number.
 func (m *Machine) Setting(key string) (float64, bool) {

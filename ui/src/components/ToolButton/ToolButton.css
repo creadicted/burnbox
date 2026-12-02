@@ -1,3 +1,3 @@
-.bb-tool { display: grid; gap: 2px; justify-items: center; padding: 8px 4px; font-size: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
-.bb-tool:hover:not(.on) { border-color: #444754; background: #262830; }
-.bb-tool.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.bb-tool { display: grid; gap: 2px; justify-items: center; padding: 8px 4px; font-size: 12px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-panel); cursor: pointer; }
+.bb-tool:hover:not(.on) { background: var(--control); }
+.bb-tool.on { background: var(--control); border-color: var(--engrave); }

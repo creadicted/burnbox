@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type ConfigResponse } from './lib/api'
 import { Settings } from './features/settings/Settings'
-import { Setup } from './features/setup/Setup'
 import { useMachine } from './lib/useMachine'
 import { Version } from './features/version/Version'
 import { Banner } from './components'
@@ -16,14 +15,10 @@ export default function App() {
   useEffect(() => { api.config().then(setCfg).catch(() => {}) }, [state.connected, state.settings?.$130, state.settings?.$32])
 
   if (!cfg) return <div className="center muted">{online ? 'Loading…' : 'Connecting to Burnbox…'}</div>
-  if (!cfg.setUp || screen)
+  if (screen)
     return (
       <>
-        {cfg.setUp ? (
-          <Settings kind={screen ?? 'app'} cfg={cfg} machine={state} onDone={(c) => { setCfg(c); setScreen(null) }} onCancel={() => setScreen(null)} />
-        ) : (
-          <Setup cfg={cfg} machine={state} onDone={setCfg} />
-        )}
+        <Settings kind={screen} cfg={cfg} machine={state} onDone={(c) => { setCfg(c); setScreen(null) }} onCancel={() => setScreen(null)} />
         <footer className="app-version"><Version /></footer>
       </>
     )

@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.1.0]
+
+- UI redesign from the handoff in `ref/`: one workspace (top bar with Place, Frame, Burn steps, material and machine chips, tool bar, bed, inspector with run bar, status bar), night scheme by default and a light Workshop scheme (`bb-scheme`), new design tokens, Geist type, numbers in mono.
+- New bed: rulers, material colour with grain or a plain plate, grid and snap toggle, pan and zoom (wheel, Space + drag), measure tool, corner handles to scale a job, camera underlay, white crosshair head (orange when firing, amber when paused). Undo for job moves and resizes. Burned parts are drawn over in char while a job runs.
+- Inspector: file row, Job position tab (X, Y, W, centre on bed, move to laser) and Laser tab (position fields, 3 x 3 jog pad, saved positions, hold to fire). Operation rows with per-job power, speed and passes and a live estimate.
+- Run bar for every state: pre-flight checks, Frame, hold-to-start, burn progress with an engrave/cut bar and step text, pause, done ("did it cut through?" with an extra-pass suggestion). Red Stop whenever the head moves; `Esc` stops.
+- Materials: nine seeded starting presets (`config.presets`, `activePreset`; an existing single preset is migrated), material picker, create your own, operations a material cannot do are switched off. `GET/POST/DELETE /api/presets`, `POST /api/presets/active`.
+- Per-job operation overrides (`POST /api/job/ops`) that regenerate the G-code and the estimate; designs now keep their raster data on the server and paths in burn order.
+- Machine sheet replaces the setup wizard: serial ports, simulator, disconnect (`POST /api/setup/disconnect`), controller checks with one-click `$32`/`$22` fixes (`POST /api/setup/grbl`, allowlisted), camera and material editing.
+- Settings guide with basics (simulator for plywood), starting values, a test grid (`GET/POST /api/testgrid`, loaded as a normal job so Frame, Start and Stop apply) and a fix-it table.
+- Status bar with firmware, port, bed, live `S`, air and watching browsers (`watchers` in the state). Simulator now keeps `$` settings.
+- Library: new `Sheet`, `Toast`, `NumField`; `ProgressBar` with segments; `Segmented` with icons and mono; `JogPad` is now a 3 x 3 grid.
+- Open work is tracked in `tasks.md`.
+
 ## [0.0.9]
 
 - New Move panel modelled on LightBurn's Move window, kept compact: live X/Y readout, a round jog pad with Home in the middle, distance presets (0.1, 1, 10, 50 mm), jog speed (in your speed unit), go to X/Y, saved positions (kept in the browser) and Unlock.

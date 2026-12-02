@@ -1,7 +1,6 @@
-.bb-pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 99px; background: var(--panel2); font-size: 13px; }
-.bb-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.bb-pill--ok i { background: var(--ok); }
-.bb-pill--run i { background: var(--accent); animation: bb-pulse 1s infinite; }
-.bb-pill--hold i { background: var(--warn); }
-.bb-pill--alarm i { background: var(--danger); }
-@keyframes bb-pulse { 50% { opacity: .3; } }
+.bb-pill { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: var(--r-control); border: 1px solid var(--line); background: var(--raised); font-size: 13px; white-space: nowrap; }
+.bb-pill i { width: 8px; height: 8px; border-radius: 50%; background: #666; flex: none; }
+.bb-pill--ok i { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 15%, transparent); }
+.bb-pill--run i { background: var(--laser); box-shadow: 0 0 0 3px #ff4f0033; }
+.bb-pill--hold i { background: var(--hold); box-shadow: 0 0 0 3px #ffb02033; }
+.bb-pill--alarm i { background: var(--stop); }

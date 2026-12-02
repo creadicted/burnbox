@@ -17,20 +17,22 @@ Burnbox is a web control app for an Ortur R2 (GRBL) laser: a Go backend (serial 
 ## Architecture
 
 - **UI is embedded**: Vite builds into `internal/server/dist` (gitignored except `.gitkeep`), which `internal/server/server.go` embeds via `//go:embed all:dist`. The UI must be built before `go build` shows a real frontend; `go run . -sim` alone serves an empty UI, hence Vite in `make dev`.
-- `main.go` — flags, loads/creates `burnbox.json` (written by the setup wizard; `burnbox.json` is gitignored, `burnbox.example.json` is the tracked default used by deploy), wires the machine and server.
+- `main.go` — flags, loads/creates `burnbox.json` (written by the Machine sheet; `burnbox.json` is gitignored, `burnbox.example.json` is the tracked default used by deploy), wires the machine and server.
 - `internal/grbl` — `Machine` owns the serial connection (via an `Opener`, swappable at runtime with `SetOpener`, so setup can switch between real port and simulator), parses GRBL status, runs a character-counting streamer for jobs, and fans out `State` snapshots to subscribers (`Subscribe`). `sim.go` is a fake GRBL controller used by `-sim`. Stop = feed hold then soft reset. Port enumeration has per-platform files (`ports_*.go`).
 - `internal/gcode` — analysis/translation of incoming G-code, and `generate.go` turns designs (SVG vectors, dithered raster images) into G-code. Jobs order engrave first, then cuts, inner contours before outer. Jobs that would leave the bed (overscan included) are rejected before sending.
-- `internal/server` — HTTP API, server-sent events streaming machine state to all browsers, setup endpoints, and camera streaming (`camera.go`: USB via ffmpeg on Linux, or a network camera URL).
+- `internal/server` — HTTP API (materials in `presets.go`: `Config.Presets` plus the active copy `Config.Preset`; per-job operation overrides via `POST /api/job/ops`; `POST /api/testgrid`; `POST /api/setup/grbl` allowlist), server-sent events streaming machine state to all browsers, setup endpoints, and camera streaming (`camera.go`: USB via ffmpeg on Linux, or a network camera URL).
 - `ui/src` — React 19 + TypeScript, laid out as:
   - `components/` — the reusable component library (Button, Field, Modal, …). One folder per component with its `.tsx`, `.css` and `.stories.tsx`; import from `components/index.ts` only. Components know nothing about the API or the machine. Icons are Tabler (`@tabler/icons-react`), re-exported from `components/icons.ts`; add new ones there. Add a story whenever you add or change a component.
-  - `features/` — screens built from the library: `workspace/` (bed, job, material, camera, jog), `setup/` (first-run wizard; its Laser/Camera steps are also reused by settings), `settings/`, `version/`.
-  - `lib/` — non-UI code: `api.ts` (HTTP client), `useMachine.ts` (SSE state stream), `importers.ts` (SVG/image/G-code input), `prefs.ts`, `format.ts`.
-  - `styles/base.css` — design tokens (CSS variables), reset and small utilities (`.muted`, `.small`, `.row`, `.grow`, …). Component CSS lives next to the component.
+  - `features/` — screens built from the library: `workspace/` (the whole app shell: TopBar, ToolBar, Bed, Inspector with Job position/Laser tabs and operation rows, RunBar, MaterialPicker, StatusBar; `useLaser` owns jog/fire/saved positions), `machine/` (Machine sheet: laser, camera, material), `guide/` (Settings guide sheet incl. test grid), `settings/` (device settings and preferences pages, opened from the Machine sheet; they reuse `setup/` Laser and Camera steps), `version/`.
+  - `lib/` — non-UI code: `api.ts` (HTTP client), `useMachine.ts` (SSE state stream), `importers.ts` (SVG/image/G-code input), `progress.ts` (burn phases and progress), `scheme.ts` (night/day), `useHold.ts`, `prefs.ts`, `format.ts`.
+  - `styles/base.css` — design tokens for both schemes (`data-scheme="day"` on `<html>`), reset and small utilities (`.muted`, `.small`, `.row`, `.grow`, …). Component CSS lives next to the component.
 
 ## Notes
 
 - This drives a real 20 W laser; changes to streaming, stop/pause, bounds checks or power/feed generation in `grbl`/`gcode` are safety-relevant — verify against `-sim` and keep the bounds refusal intact.
 - The deploy target installs to `/opt/burnbox` with the systemd unit in `deploy/burnbox.service`; redeploys preserve an existing `burnbox.json`.
+
+- Open follow-ups for the redesign live in `tasks.md`.
 
 ## Workflow
 

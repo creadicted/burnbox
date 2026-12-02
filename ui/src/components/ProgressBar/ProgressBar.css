@@ -1,2 +1,4 @@
-.bb-bar { height: 8px; border-radius: 99px; background: var(--panel2); overflow: hidden; }
-.bb-bar div { height: 100%; background: linear-gradient(90deg, #ff5a36, #ffb036); transition: width .3s; }
+.bb-bar { display: flex; gap: 3px; height: 6px; }
+.bb-bar > div { flex: 1; background: var(--canvas); border-radius: 3px; overflow: hidden; }
+.bb-bar > div > i { display: block; height: 100%; transition: width .3s; background: var(--laser); }
+.bb-bar > div > i.engrave { background: var(--engrave); }

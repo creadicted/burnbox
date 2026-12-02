@@ -1,0 +1,129 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import type { ConfigResponse, Job, MachineState, Op } from '../../lib/api'
+import { fmtTime } from '../../lib/format'
+import type { BurnInfo } from '../../lib/progress'
+import { useHold } from '../../lib/useHold'
+import { Button, cx, IconCheck, IconDoor, IconFlame, IconHome, IconPlayerPause, IconPlayerPlay, IconPlayerStop, IconPlug, IconSquareDashed, IconWind, ProgressBar } from '../../components'
+
+const CHECK_ICONS: ReactNode[] = [<IconDoor key="d" size={14} />, <IconWind key="w" size={14} />, <IconPlug key="p" size={14} />]
+
+export type RunProps = {
+  cfg: ConfigResponse; machine: MachineState; job: Job | null
+  checks: string[]; defaultChecks: boolean; ticked: Record<number, boolean>; onTick: (i: number) => void
+  info: BurnInfo; pct: number
+  /** Last finished job to report on (null when dismissed). */
+  result: { name: string; seconds: number; error?: string; pct: number } | null
+  zoneReady: boolean
+  canRun: boolean; canMove: boolean; needHome: boolean
+  onFrame: () => void; onZone: () => void; onStart: () => void
+  onPause: () => void; onResume: () => void; onStop: () => void; onHome: () => void
+  onNext: () => void; onAgain: () => void
+  onMoreCut: (cut: Op) => void
+}
+
+export function RunBar(p: RunProps) {
+  const prog = p.machine.program
+  const kind = prog?.running ? prog.kind : ''
+  const paused = !!prog?.paused
+  const allTicked = p.checks.every((_, i) => p.ticked[i])
+  const hold = useHold(p.onStart, 800, p.canRun && allTicked && !kind)
+  const [, tick] = useState(0)
+  useEffect(() => { if (!kind) return; const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [kind])
+  const [asked, setAsked] = useState<'' | 'yes' | 'no'>('')
+  useEffect(() => setAsked(''), [p.result?.name, prog?.startedAt])
+
+  if (kind === 'job') {
+    const elapsed = prog ? (Date.now() - new Date(prog.startedAt).getTime()) / 1000 : 0
+    const est = p.job?.analysis.estSeconds ?? 0
+    return (
+      <div className="run prog">
+        <div className="pl">
+          <span className="pc mono">{p.pct.toFixed(0)}<small>%</small></span>
+          <span className="pr">{est ? <><b className="mono">{fmtTime(est - elapsed)}</b> left</> : <b className="mono">{fmtTime(elapsed)}</b>}</span>
+        </div>
+        <ProgressBar label="Job progress" segments={p.info.segments} />
+        <p className="msg"><b>{paused ? 'Paused, laser off, position kept' : p.info.step}</b></p>
+        <div className="acts two">
+          {paused
+            ? <Button size="lg" variant="fire" icon={<IconPlayerPlay size={16} />} onClick={p.onResume}>Resume</Button>
+            : <Button size="lg" icon={<IconPlayerPause size={16} />} onClick={p.onPause}>Pause</Button>}
+          <Button size="lg" variant="danger" icon={<IconPlayerStop size={16} />} onClick={p.onStop}>Stop</Button>
+        </div>
+      </div>
+    )
+  }
+  if (kind === 'frame') {
+    const f = prog && prog.total ? (prog.acked / prog.total) * 100 : 0
+    return (
+      <div className="run prog">
+        <p className="msg"><b>Framing the outline</b> at {p.cfg.config.frame.power} % power</p>
+        <ProgressBar label="Framing" value={p.cfg.config.frameContinuous ? 100 : f} />
+        <div className="acts"><Button size="lg" variant="danger" icon={<IconPlayerStop size={16} />} onClick={p.onStop}>Stop framing</Button></div>
+      </div>
+    )
+  }
+  if (kind) {
+    return (
+      <div className="run prog">
+        <p className="msg"><b>{prog?.name}</b> running…</p>
+        <div className="acts"><Button size="lg" variant="danger" icon={<IconPlayerStop size={16} />} onClick={p.onStop}>Stop</Button></div>
+      </div>
+    )
+  }
+
+  const res = p.result
+  if (res && p.job) {
+    const hasCut = !!p.job.ops && !!p.job.design?.layers.some((l) => l.op === 'cut') && !p.job.ops.cut.off
+    return (
+      <div className="run done">
+        <p className="msg">
+          <b>{res.error ? `Stopped at ${res.pct.toFixed(0)} %` : `Finished in ${fmtTime(res.seconds)}`}</b>
+          {res.error && res.error !== 'stopped' && <span className="muted small"> {res.error}</span>}
+        </p>
+        {hasCut && asked === '' && (
+          <div className="ask">
+            <span>Did it cut through?</span>
+            <Button size="sm" onClick={() => setAsked('yes')}>Yes</Button>
+            <Button size="sm" onClick={() => setAsked('no')}>Not quite</Button>
+          </div>
+        )}
+        {hasCut && asked === 'yes' && <p className="msg ok">Good. Keep these values.</p>}
+        {hasCut && asked === 'no' && p.job.ops && (
+          <div className="ask">
+            <span>One more pass: Cut {p.job.ops.cut.passes}× → {p.job.ops.cut.passes + 1}×</span>
+            <Button size="sm" variant="primary" disabled={p.job.ops.cut.passes >= 20} onClick={() => { p.onMoreCut({ ...p.job!.ops!.cut, passes: p.job!.ops!.cut.passes + 1 }); p.onAgain() }}>Apply</Button>
+          </div>
+        )}
+        <div className="acts two">
+          <Button size="lg" onClick={p.onNext}>Next file</Button>
+          <Button size="lg" variant="fire" icon={<IconFlame size={16} />} onClick={p.onAgain}>Burn again</Button>
+        </div>
+      </div>
+    )
+  }
+
+  const blocked = !p.machine.connected ? 'The laser is offline.' : p.job?.problem ? '' : !p.job ? 'Open a file to begin.' : ''
+  return (
+    <div className="run">
+      <div className="pre" role="group" aria-label="Before you start">
+        {p.checks.map((c, i) => (
+          <button key={c + i} type="button" className={cx(p.ticked[i] && 'on')} aria-pressed={!!p.ticked[i]} onClick={() => p.onTick(i)}>
+            {p.ticked[i] ? <IconCheck size={14} /> : (p.defaultChecks ? CHECK_ICONS[i] : null)}{c}
+          </button>
+        ))}
+      </div>
+      {p.needHome && p.machine.connected && (
+        <p className="msg warn">Head position unknown. <Button size="sm" icon={<IconHome size={14} />} onClick={p.onHome}>Home first</Button></p>
+      )}
+      {blocked && <p className="msg">{blocked}</p>}
+      <div className="acts">
+        {p.zoneReady
+          ? <Button size="lg" variant="default" disabled={!p.canMove} icon={<IconSquareDashed size={16} />} onClick={p.onZone}>Frame zone</Button>
+          : <Button size="lg" disabled={!p.canRun} icon={<IconSquareDashed size={16} />} onClick={p.onFrame}>Frame</Button>}
+        <button type="button" className="big fire" disabled={!p.canRun || !allTicked} style={{ ['--h' as string]: hold.progress }} {...hold.props}>
+          <span><IconFlame size={16} />{allTicked ? 'Hold to start' : 'Tick the checks'}</span>
+        </button>
+      </div>
+    </div>
+  )
+}

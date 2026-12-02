@@ -22,7 +22,7 @@ func TestGenerateOrdersInnerBeforeOuterAndCutsLast(t *testing.T) {
 		{Op: "cut", Paths: [][]Point{sq(0, 0, 50), sq(10, 10, 5)}},
 		{Op: "engrave", Paths: [][]Point{sq(30, 30, 5)}},
 	}}
-	p := Preset{Cut: Op{100, 300, 1}, Score: Op{30, 1500, 1}, MaxS: 1000, TravelSpeed: 6000}
+	p := Preset{Cut: Op{Power: 100, Speed: 300, Passes: 1}, Score: Op{Power: 30, Speed: 1500, Passes: 1}, MaxS: 1000, TravelSpeed: 6000}
 	lines, err := Generate(d, p)
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func TestGenerateOrdersInnerBeforeOuterAndCutsLast(t *testing.T) {
 
 func TestRasterRuns(t *testing.T) {
 	r := &Raster{Width: 4, Height: 1, PixelSize: 1, Data: []byte{0, 255, 255, 0}}
-	p := Preset{Engrave: Op{50, 3000, 1}, MaxS: 1000, Overscan: 2, LineInterval: 1}
+	p := Preset{Engrave: Op{Power: 50, Speed: 3000, Passes: 1}, MaxS: 1000, Overscan: 2, LineInterval: 1}
 	lines, err := Generate(Design{Raster: r}, p)
 	if err != nil {
 		t.Fatal(err)
@@ -102,5 +102,41 @@ func TestWhitespaceSpeed(t *testing.T) {
 	out, _ = Generate(Design{Raster: r}, p)
 	if strings.Contains(strings.Join(out, "\n"), "F5000") {
 		t.Error("whitespace speed should be off")
+	}
+}
+
+func TestOffOperationsAreSkipped(t *testing.T) {
+	d := Design{Layers: []Layer{
+		{Op: "cut", Paths: [][]Point{{{0, 0}, {10, 0}, {10, 10}}}},
+		{Op: "engrave", Paths: [][]Point{{{20, 20}, {30, 20}}}},
+	}}
+	p := Preset{Cut: Op{Power: 100, Speed: 300, Passes: 1, Off: true}, Score: Op{Power: 30, Speed: 1500, Passes: 1}, MaxS: 1000, TravelSpeed: 6000}
+	lines, err := Generate(d, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src := strings.Join(lines, "\n"); strings.Contains(src, "G0 X0 Y0") || !strings.Contains(src, "G0 X20 Y20") {
+		t.Fatalf("cut should be skipped, engrave kept:\n%s", src)
+	}
+	p.Score.Off = true
+	if _, err := Generate(d, p); err == nil {
+		t.Fatal("expected an error when everything is off")
+	}
+}
+
+func TestTestGrid(t *testing.T) {
+	for mode, cells := range map[string]int{"engrave": 25, "cut": 15} {
+		g, err := NewTestGrid(mode)
+		if err != nil || len(g.Cells) != cells {
+			t.Fatalf("%s: %v %d", mode, err, len(g.Cells))
+		}
+		a := Analyze(g.Generate(Preset{MaxS: 1000, TravelSpeed: 6000, LineInterval: 0.1}), 6000)
+		w, h := g.Size()
+		if a.Bounds.MinX < -0.01 || a.Bounds.MaxX > w+0.01 || a.Bounds.MaxY > h+0.01 {
+			t.Fatalf("%s: bounds %+v exceed %v x %v", mode, a.Bounds, w, h)
+		}
+	}
+	if _, err := NewTestGrid("x"); err == nil {
+		t.Fatal("expected error")
 	}
 }

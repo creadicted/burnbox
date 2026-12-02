@@ -1,38 +1,80 @@
-/* Design tokens, reset and a few text/layout utilities shared by everything. */
+/* Design tokens (night is the default, Workshop is the light scheme), reset and a few utilities.
+   Switch schemes with data-scheme="day" on <html>. */
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap");
+
 :root {
-  --bg: #0f1013;
-  --panel: #17181c;
-  --panel2: #1f2026;
-  --line: #2b2d35;
-  --text: #e9e9ee;
-  --muted: #8b8d98;
-  --accent: #ff5a36;
-  --ok: #3ccf7f;
-  --warn: #f2b33d;
-  --danger: #ff4d5e;
-  --engrave: #5aa9ff;
+  /* surfaces */
+  --canvas: #0e0f11;   /* bed background, inset fields */
+  --panel: #16171a;    /* top bar, inspector, status bar */
+  --raised: #1e2023;   /* cards, op rows, run bar, chips */
+  --control: #272a2e;  /* buttons, selected segment */
+  --line: #2f3237;     /* every 1px border */
+  --ink: #f2f2f0;      /* text */
+  --muted: #9a9ca3;    /* secondary text, units, icons at rest */
+
+  /* meaning */
+  --laser: #ff4f00;    /* Start, Cut, laser beam, active step */
+  --engrave: #4aa8ff;  /* Engrave lines, selection, focus ring */
+  --image: #d8c3a0;    /* Engrave image */
+  --ok: #3ccf7a;       /* connected, checks passed */
+  --hold: #ffb020;     /* paused */
+  --stop: #e5243b;     /* Stop only, never for anything else */
+  --char: #2b1607;     /* burnt path on the bed preview */
+  --plywood: #c9a77a;  /* default material tone */
+  --shadow: 0 20px 50px -10px #0007;
+
+  /* type */
+  --font: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --fs-label: 12px; --fs-body: 14px; --fs-strong: 15px; --fs-figure: 20px; --fs-progress: 34px;
+
+  /* shape */
+  --r-panel: 10px; --r-control: 8px; --r-field: 7px; --r-sheet: 14px;
+  --h-control: 36px; --h-big: 48px; --h-field: 34px; --h-topbar: 52px; --h-status: 30px;
+  --inspector-w: 344px;
+  --icon: 16px; --icon-chip: 14px; --icon-stroke: 1.7;
+
+  /* older names, still used by some components */
+  --bg: var(--canvas); --panel2: var(--raised); --text: var(--ink); --accent: var(--laser);
+  --danger: var(--stop); --warn: var(--hold);
+
   color-scheme: dark;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  font-size: 15px;
-  color: var(--text);
-  background: var(--bg);
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  color: var(--ink);
+  background: var(--panel);
+}
+[data-scheme='day'] {
+  --canvas: #dcdee2;
+  --panel: #fbfbfc;
+  --raised: #f1f2f4;
+  --control: #e5e7ea;
+  --line: #d2d5da;
+  --ink: #141518;
+  --muted: #5c6068;
+  --engrave: #1f6fd1;
+  --ok: #14a352;
+  --shadow: 0 20px 50px -10px #0003;
+  color-scheme: light;
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; }
+body { margin: 0; min-height: 100vh; line-height: 1.4; }
 button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--engrave); outline-offset: 1px; }
 h1, h2, h3 { margin: 0; }
 h1 { font-size: 22px; }
 h2 { font-size: 18px; }
 h3 { font-size: 15px; margin: 14px 0 8px; }
+input[type='number'], .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
-.mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
 .grow { flex: 1; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row { display: flex; align-items: center; gap: 10px; }
 .center { display: grid; place-items: center; height: 100vh; }
 .ok { color: var(--ok); }
-.warn { color: var(--warn); }
-.error { color: var(--danger); }
+.warn { color: var(--hold); }
+.error { color: var(--stop); }
 .hint { margin: 0; color: var(--muted); line-height: 1.5; }

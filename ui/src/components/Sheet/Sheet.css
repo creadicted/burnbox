@@ -1,0 +1,6 @@
+.bb-sheet { position: fixed; inset: var(--h-topbar) 0 var(--h-status); z-index: 20; background: color-mix(in srgb, var(--canvas) 88%, transparent); backdrop-filter: blur(3px); padding: 22px; overflow: auto; }
+.bb-sheet__in { max-width: 1040px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sheet); box-shadow: var(--shadow); }
+.bb-sheet--wide .bb-sheet__in { max-width: 1120px; }
+.bb-sheet__head { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.bb-sheet__head h2 { font-size: 18px; }
+@media (max-width: 860px) { .bb-sheet { inset: 0; padding: 10px; } }

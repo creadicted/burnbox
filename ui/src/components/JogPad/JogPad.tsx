@@ -39,12 +39,12 @@ export function JogPad({ onPress, onRelease, onHome, disabled, homeDisabled }: J
             onKeyDown={(e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onPress(dx, dy) } }}
             onKeyUp={(e) => { if (e.key === 'Enter' || e.key === ' ') onRelease() }}
             onBlur={onRelease}>
-            <Icon size={24} />
+            <Icon size={18} />
           </button>
         )
       })}
       <button type="button" className="bb-jogpad__home" aria-label="Home" title="Home" disabled={homeDisabled} onClick={onHome}>
-        <IconHome size={22} />
+        <IconHome size={18} />
       </button>
     </div>
   )
