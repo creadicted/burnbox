@@ -54,6 +54,9 @@ type State struct {
 	Version   string            `json:"version,omitempty"`
 	Settings  map[string]string `json:"settings,omitempty"`
 	Program   *Progress         `json:"program,omitempty"`
+	// Homed is true once $H finished, until the position can no longer be
+	// trusted (reconnect, alarm, reset while moving).
+	Homed bool `json:"homed"`
 }
 
 // Opener opens the serial line; it returns the port and its display name.
@@ -174,6 +177,7 @@ func (m *Machine) Run(ctx context.Context) {
 		m.mu.Unlock()
 		m.update(func(s *State) {
 			s.Connected, s.Port, s.Status, s.Message, s.Alarm, s.Version = true, name, "Unknown", "", "", ""
+			s.Homed = false
 			s.Settings = map[string]string{}
 		})
 
@@ -299,6 +303,8 @@ func (m *Machine) parseStatus(line string) {
 		s.Status = parts[0]
 		if !strings.HasPrefix(parts[0], "Alarm") {
 			s.Alarm = ""
+		} else {
+			s.Homed = false
 		}
 		var wpos *[3]float64
 		for _, p := range parts[1:] {
@@ -406,6 +412,9 @@ func (m *Machine) Start(kind, name string, lines []string) error {
 			}
 			s.Program.Running, s.Program.Paused = false, false
 			s.Program.FinishedAt = &now
+			if s.Program.Kind == "home" && err == nil {
+				s.Homed = true
+			}
 			if err != nil && s.Program.Error == "" {
 				s.Program.Error = err.Error()
 			}
@@ -509,6 +518,13 @@ func (m *Machine) Stop() error {
 	m.mu.Unlock()
 	if !connected {
 		return errors.New("laser is not connected")
+	}
+	m.mu.Lock()
+	moving := m.st.Status == "Run" || m.st.Status == "Jog" || m.st.Status == "Home"
+	m.mu.Unlock()
+	if moving {
+		// A reset while moving loses steps; GRBL raises ALARM:3 too, but be safe.
+		m.update(func(s *State) { s.Homed = false })
 	}
 	go m.abortProgram("stopped")
 	m.haltMotion()

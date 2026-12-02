@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/konrad/burnbox/internal/grbl"
 )
@@ -80,6 +81,25 @@ func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if cfg.Preset.Cut.Passes < 1 || cfg.Preset.Score.Passes < 1 || cfg.Preset.Engrave.Passes < 1 {
 		fail(w, 400, errors.New("passes must be at least 1"))
+		return
+	}
+	switch cfg.Origin {
+	case "front-left", "front-right", "back-left", "back-right":
+	default:
+		fail(w, 400, errors.New("origin must be front-left, front-right, back-left or back-right"))
+		return
+	}
+	if cfg.BedWidth < 10 || cfg.BedWidth > 2000 || cfg.BedHeight < 10 || cfg.BedHeight > 2000 {
+		fail(w, 400, errors.New("work area must be 10 to 2000 mm"))
+		return
+	}
+	cfg.Name = strings.TrimSpace(cfg.Name)
+	if len(cfg.Name) > 60 {
+		fail(w, 400, errors.New("name must be at most 60 characters"))
+		return
+	}
+	if err := cfg.UI.validate(); err != nil {
+		fail(w, 400, err)
 		return
 	}
 	b, _ := json.MarshalIndent(cfg, "", "  ")

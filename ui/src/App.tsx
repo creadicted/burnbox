@@ -1,50 +1,35 @@
 import { useEffect, useState } from 'react'
 import { api, type ConfigResponse } from './api'
+import { Settings } from './Settings'
 import { Setup } from './Setup'
 import { useMachine } from './useMachine'
+import { Version } from './Version'
 import { Workspace } from './Workspace'
-
-function Version() {
-  const [latest, setLatest] = useState(__APP_VERSION__)
-  // A worker polls the server so a redeploy is noticed without a manual reload.
-  useEffect(() => {
-    const w = new Worker(new URL('./versionWorker.ts', import.meta.url), { type: 'module' })
-    w.onmessage = (e: MessageEvent<string>) => setLatest(e.data)
-    return () => w.terminate()
-  }, [])
-  const stale = latest !== __APP_VERSION__
-  return (
-    <footer className="app-version muted small">
-      Burnbox v{__APP_VERSION__}
-      {stale && <span className="warn"> · v{latest} available</span>}{' '}
-      <button className={stale ? 'small primary' : 'ghost small'} onClick={() => location.reload()}>
-        {stale ? 'Reload' : '⟳ Refresh'}
-      </button>
-    </footer>
-  )
-}
 
 export default function App() {
   const { state, online } = useMachine()
   const [cfg, setCfg] = useState<ConfigResponse | null>(null)
-  const [setup, setSetup] = useState(false)
+  const [screen, setScreen] = useState<'device' | 'app' | null>(null)
 
   // Bed size and max power come from the controller once it is connected.
   useEffect(() => { api.config().then(setCfg).catch(() => {}) }, [state.connected, state.settings?.$130, state.settings?.$32])
 
   if (!cfg) return <div className="center muted">{online ? 'Loading…' : 'Connecting to Burnbox…'}</div>
-  if (!cfg.setUp || setup)
+  if (!cfg.setUp || screen)
     return (
       <>
-        <Setup cfg={cfg} machine={state} onDone={(c) => { setCfg(c); setSetup(false) }} onCancel={cfg.setUp ? () => setSetup(false) : undefined} />
-        <Version />
+        {cfg.setUp ? (
+          <Settings kind={screen ?? 'app'} cfg={cfg} machine={state} onDone={(c) => { setCfg(c); setScreen(null) }} onCancel={() => setScreen(null)} />
+        ) : (
+          <Setup cfg={cfg} machine={state} onDone={setCfg} />
+        )}
+        <footer className="app-version"><Version /></footer>
       </>
     )
   return (
     <>
       {!online && <div className="banner danger">Lost the connection to Burnbox. Retrying…</div>}
-      <Workspace cfg={cfg} machine={state} onSettings={() => setSetup(true)} />
-      <Version />
+      <Workspace cfg={cfg} machine={state} onScreen={setScreen} onCfg={setCfg} />
     </>
   )
 }

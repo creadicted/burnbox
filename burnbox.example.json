@@ -2,8 +2,27 @@
   "listen": ":8080",
   "serialPort": "",
   "baud": 115200,
+  "name": "",
   "bedWidth": 300,
   "bedHeight": 190,
+  "laserWatts": 20,
+  "autoHome": false,
+  "ui": {
+    "speedUnit": "mm/min",
+    "gridContrast": "medium",
+    "gridSpace": 10,
+    "gridSnap": 2,
+    "clickTolerance": 6,
+    "objectSnap": 8,
+    "lengthUnit": "mm",
+    "snapGrid": true,
+    "snapObjects": true,
+    "nudgeCtrl": 1,
+    "nudgeArrow": 5,
+    "nudgeShift": 20,
+    "cameraView": "color",
+    "cameraRotate": false
+  },
   "camera": {},
   "frame": {
     "power": 1,
@@ -31,5 +50,7 @@
     "airAssist": true,
     "maxS": 1000,
     "travelSpeed": 6000
-  }
+  },
+  "bedFromController": true,
+  "origin": "front-left"
 }

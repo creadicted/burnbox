@@ -1,6 +1,6 @@
 # Burnbox
 
-A small, opinionated control app for the **Ortur R2 (20 W)**. It runs on a Raspberry Pi
+A small, opinionated control app for the **Ortur R2 (10 W or 20 W)**. It runs on a Raspberry Pi
 (or any Linux box) plugged into the laser over USB, and gives you a web UI you can use
 from anywhere on your network, so the laser can live in the garage.
 
@@ -9,9 +9,12 @@ No layer tables, no 200 options.
 
 ## What it does
 
+- **Device settings** (laser, model, auto-home on connect, camera, work area and origin corner) and **Settings** (units, grid, snapping, arrow-key move increments, camera view), each with a menu on the left.
 - **Setup wizard**: finds the laser's USB serial port, connects, and shows what the
   controller reports (firmware, work area `$130/$131`, max power `$30`, laser mode `$32`,
-  homing `$22`). Then pick a camera and check the material settings.
+  homing `$22`). Then pick a camera.
+
+**Orientation:** the bed is always shown with the front at the bottom. The Ortur R2 homes to the **front-left** corner (X0 Y0, Y growing toward the back), which is the default. If your machine's origin is another corner, set it under Device settings, Work area; Burnbox then converts all coordinates it sends. Material settings live in the app sidebar.
 - **Open a file**: SVG (red lines cut, other colors engrave, changeable per color),
   PNG/JPG (dithered and raster-engraved), or G-code (sent as-is with its own settings).
 - **Place it**: drag the job on the bed preview. Anything that would leave the bed

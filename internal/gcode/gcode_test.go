@@ -54,3 +54,21 @@ func TestRasterRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestMirror(t *testing.T) {
+	in := []string{"G90", "G0 X10 Y20", "G1 X30 Y40 F500", "G91", "G1 X5 Y-5", "G90", "G2 X10 Y10 I2 J-3", "X20 Y20 I1 J1", "G1 X1 Y1", "$H"}
+	got := Mirror(in, true, false, 100, 50)
+	want := []string{"G90", "G0 X90 Y20", "G1 X70 Y40 F500", "G91", "G1 X-5 Y-5", "G90", "G3 X90 Y10 I-2 J-3", "G3 X80 Y20 I-1 J1", "G1 X99 Y1", "$H"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("line %d: got %q want %q", i, got[i], want[i])
+		}
+	}
+	both := Mirror([]string{"G2 X10 Y10 I2 J3"}, true, true, 100, 50)
+	if both[0] != "G2 X90 Y40 I-2 J-3" {
+		t.Errorf("both axes: %q", both[0])
+	}
+	if same := Mirror(in, false, false, 100, 50); &same[0] != &in[0] {
+		t.Error("no mirror should return input")
+	}
+}

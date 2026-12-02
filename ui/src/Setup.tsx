@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type CameraDevice, type Config, type ConfigResponse, type MachineState, type Op, type PortInfo } from './api'
+import { api, type CameraDevice, type Config, type ConfigResponse, type MachineState, type PortInfo } from './api'
 
-type Props = { cfg: ConfigResponse; machine: MachineState; onDone: (c: ConfigResponse) => void; onCancel?: () => void }
+type Props = { cfg: ConfigResponse; machine: MachineState; onDone: (c: ConfigResponse) => void }
 
-const STEPS = ['Laser', 'Camera', 'Material'] as const
+const STEPS = ['Laser', 'Camera'] as const
 
-export function Setup({ cfg, machine, onDone, onCancel }: Props) {
+export function Setup({ cfg, machine, onDone }: Props) {
   const [step, setStep] = useState(0)
   const [draft, setDraft] = useState<Config>(cfg.config)
   const [error, setError] = useState('')
@@ -28,7 +28,6 @@ export function Setup({ cfg, machine, onDone, onCancel }: Props) {
     <div className="setup">
       <header className="setup-head">
         <h1>Set up your laser</h1>
-        {onCancel && <button className="ghost" onClick={onCancel}>Close</button>}
       </header>
       <ol className="steps">
         {STEPS.map((s, i) => (
@@ -41,7 +40,6 @@ export function Setup({ cfg, machine, onDone, onCancel }: Props) {
       <section className="card setup-body">
         {step === 0 && <LaserStep draft={draft} setDraft={setDraft} machine={machine} />}
         {step === 1 && <CameraStep draft={draft} setDraft={setDraft} />}
-        {step === 2 && <MaterialStep draft={draft} setDraft={setDraft} />}
       </section>
       {error && <p className="error">{error}</p>}
       <footer className="setup-foot">
@@ -76,9 +74,9 @@ function useFresh() {
   return { fresh, note, mark }
 }
 
-type StepProps = { draft: Config; setDraft: (c: Config) => void }
+export type StepProps = { draft: Config; setDraft: (c: Config) => void }
 
-function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineState }) {
+export function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineState }) {
   const [ports, setPorts] = useState<PortInfo[] | null>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -140,12 +138,35 @@ function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineS
           </li>
         ))}
       </ul>
+      <label>
+        Name
+        <input value={draft.name ?? ''} maxLength={60} placeholder="Ortur R2"
+          onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+      </label>
+      <p className="muted small">Shown in the header instead of the serial port, followed by the laser model, e.g. “Ortur R2 (10W)”. Leave empty to show the port.</p>
+      <div className="row">
+        <b>Laser model</b>
+        <div className="seg">
+          {([10, 20] as const).map((w) => (
+            <button key={w} className={(draft.laserWatts || 20) === w ? 'on' : ''}
+              onClick={() => setDraft({ ...draft, laserWatts: w, bedWidth: 300, bedHeight: w === 10 ? 210 : 190 })}>
+              {w} W
+            </button>
+          ))}
+        </div>
+        <span className="muted small">work area 300 × {(draft.laserWatts || 20) === 10 ? 210 : 190} mm</span>
+      </div>
       <label className="inline">
         Baud rate
         <select value={draft.baud} onChange={(e) => setDraft({ ...draft, baud: +e.target.value })}>
           {[115200, 250000, 230400, 57600].map((b) => <option key={b}>{b}</option>)}
         </select>
       </label>
+      <label className="check">
+        <input type="checkbox" checked={!!draft.autoHome} onChange={(e) => setDraft({ ...draft, autoHome: e.target.checked })} />
+        Home automatically after connecting
+      </label>
+      <p className="muted small">Moves the head to the front-left corner as soon as the laser connects. Needs homing enabled ($22=1).</p>
       {error && <p className="error">{error}</p>}
     </div>
     <div className="detect">
@@ -200,7 +221,7 @@ function Check({ label, value, ok }: { label: string; value: string; ok: boolean
   )
 }
 
-function CameraStep({ draft, setDraft }: StepProps) {
+export function CameraStep({ draft, setDraft }: StepProps) {
   const [cams, setCams] = useState<CameraDevice[] | null>(null)
   const [stamp, setStamp] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -282,54 +303,5 @@ function CameraStep({ draft, setDraft }: StepProps) {
       )}
     </div>
     </div>
-  )
-}
-
-function MaterialStep({ draft, setDraft }: StepProps) {
-  const p = draft.preset
-  const setOp = (k: 'cut' | 'score' | 'engrave', op: Op) => setDraft({ ...draft, preset: { ...p, [k]: op } })
-  return (
-    <div>
-      <p className="hint">
-        One material, one set of settings. These are starting values for 3 mm plywood on a 20 W diode. Run a small test
-        cut once and adjust; after that you shouldn't need to touch them.
-      </p>
-      <label>
-        Material name
-        <input value={p.name} onChange={(e) => setDraft({ ...draft, preset: { ...p, name: e.target.value } })} />
-      </label>
-      <table className="ops">
-        <thead>
-          <tr><th /><th>Power %</th><th>Speed mm/min</th><th>Passes</th></tr>
-        </thead>
-        <tbody>
-          <OpRow label="Cut" sub="red lines in SVGs" op={p.cut} set={(o) => setOp('cut', o)} />
-          <OpRow label="Engrave lines" sub="other SVG lines" op={p.score} set={(o) => setOp('score', o)} />
-          <OpRow label="Engrave image" sub="photos, PNG, JPG" op={p.engrave} set={(o) => setOp('engrave', o)} />
-        </tbody>
-      </table>
-      <div className="grid2">
-        <label className="check">
-          <input type="checkbox" checked={p.airAssist} onChange={(e) => setDraft({ ...draft, preset: { ...p, airAssist: e.target.checked } })} />
-          Air assist on during jobs (M8)
-        </label>
-        <label>
-          Frame laser power %
-          <input type="number" min={0} max={5} step={0.5} value={draft.frame.power}
-            onChange={(e) => setDraft({ ...draft, frame: { ...draft.frame, power: +e.target.value } })} />
-        </label>
-      </div>
-    </div>
-  )
-}
-
-function OpRow({ label, sub, op, set }: { label: string; sub: string; op: Op; set: (o: Op) => void }) {
-  return (
-    <tr>
-      <td><b>{label}</b><div className="muted small">{sub}</div></td>
-      <td><input type="number" min={0} max={100} value={op.power} onChange={(e) => set({ ...op, power: +e.target.value })} /></td>
-      <td><input type="number" min={10} max={20000} step={50} value={op.speed} onChange={(e) => set({ ...op, speed: +e.target.value })} /></td>
-      <td><input type="number" min={1} max={20} value={op.passes} onChange={(e) => set({ ...op, passes: +e.target.value })} /></td>
-    </tr>
   )
 }

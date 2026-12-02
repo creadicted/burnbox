@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.0.6]
+
+- Device settings (Laser, Camera) and Settings (Units & Grid) are separate screens, each with a menu on the left and one Save; the setup wizard is now only the first-run flow (Laser, Camera).
+- Laser model setting (10 W: 300 × 210 mm, 20 W: 300 × 190 mm) with a warning when the controller reports a different work area.
+- Auto-home option: home once after the laser connects (needs `$22=1`).
+- Settings sections modelled on LightBurn: Units & Grid (speed units mm/min, mm/s, in/min, in/s; length units; grid contrast and spacing), Snapping (snap to grid / objects with distances, click selection tolerance), Move increments (arrow-key nudging of the job with Ctrl/plain/Shift steps) and Camera view (black and white, rotate 90°).
+- Device settings: Work area section with editable size (or the controller's `$130`/`$131`) and the machine origin corner; generated and imported G-code, zone, frame and jogging are converted to the chosen corner (arcs included).
+- Zone tool in a new tools sidebar: drag a zone on the bed and Run zone traces its edges (replaces Start while a zone is placed).
+- Zone, Frame and Start require homing first when homing is enabled, so moves never run relative to an unknown head position.
+- Camera view: hover pause button (centered) with a paused badge in the corner.
+- Device settings open from a cog next to the status in the header; the laser can be given a name (e.g. "Ortur R2") that replaces the serial port there, followed by the laser model in grey, e.g. "(10W)".
+- Version moved from the footer to the header; bed view marks the front-left home corner and the front edge.
+
+## [0.0.5]
+
+- Material settings moved out of the setup wizard (now Laser and Camera only) into a collapsible Material card in the app, saved on its own.
+
 ## [0.0.4]
 
 - Camera step hides the Raspberry Pi's built-in codec/ISP video nodes (bcm2835-*), with a Show button to list them anyway.
