@@ -30,9 +30,32 @@ type CameraDevice struct {
 	Path string `json:"path"`
 	Name string `json:"name"`
 	USB  bool   `json:"usb"`
+	// Internal marks the SoC's own codec/ISP nodes (Raspberry Pi), which are not cameras.
+	Internal bool `json:"internal"`
 }
 
-// CameraDevices lists V4L2 capture devices, USB cameras first.
+var internalPrefixes = []string{"bcm2835-", "rpi-hevc-dec", "pispbe", "rp1-"}
+
+func isInternalVideo(name string) bool {
+	for _, p := range internalPrefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func rank(d CameraDevice) int {
+	switch {
+	case d.Internal:
+		return 2
+	case d.USB:
+		return 0
+	}
+	return 1
+}
+
+// CameraDevices lists V4L2 capture devices, USB cameras first, internal nodes last.
 func CameraDevices() []CameraDevice {
 	paths, _ := filepath.Glob("/dev/video*")
 	var out []CameraDevice
@@ -45,9 +68,10 @@ func CameraDevices() []CameraDevice {
 		if idx, err := os.ReadFile(sys + "/index"); err == nil && strings.TrimSpace(string(idx)) != "0" {
 			continue
 		}
-		out = append(out, CameraDevice{Path: p, Name: strings.TrimSpace(string(name)), USB: strings.Contains(dev, "usb")})
+		n := strings.TrimSpace(string(name))
+		out = append(out, CameraDevice{Path: p, Name: n, USB: strings.Contains(dev, "usb"), Internal: isInternalVideo(n)})
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].USB && !out[j].USB })
+	sort.SliceStable(out, func(i, j int) bool { return rank(out[i]) < rank(out[j]) })
 	return out
 }
 

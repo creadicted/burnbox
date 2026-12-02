@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.0.4]
+
+- Camera step hides the Raspberry Pi's built-in codec/ISP video nodes (bcm2835-*), with a Show button to list them anyway.
+
 ## [0.0.3]
 
 - Setup: laser and camera steps use a two-column layout (devices on the left, live output on the right); Refresh highlights newly detected devices and says when nothing new was found.
