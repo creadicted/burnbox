@@ -166,3 +166,9 @@ button.danger:hover:not(:disabled) { background: #ff6573; border-color: #ff6573;
 button.primary:hover:not(:disabled), button.fire:hover:not(:disabled), button.danger:hover:not(:disabled) { color: inherit; }
 button.primary:hover:not(:disabled) { color: #111; }
 button.fire:hover:not(:disabled), button.danger:hover:not(:disabled) { color: #fff; }
+.bed-preview { margin-top: 12px; }
+.bed-preview svg { width: 100%; max-height: 260px; display: block; background: #0004; border-radius: 10px; }
+.bed-preview .bed { fill: #ffffff08; stroke: #8892; stroke-width: 0.8; }
+.bed-preview .xhair { stroke: #ff657355; stroke-width: 0.5; }
+.bed-preview .head { fill: #ff6573; }
+.app-version { text-align: center; padding: 16px 0; }

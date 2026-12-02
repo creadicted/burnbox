@@ -25,6 +25,7 @@ func main() {
 	listen := flag.String("listen", "", "listen address, overrides the config")
 	flag.Parse()
 
+	server.Version = version()
 	cfg, err := loadConfig(*cfgPath)
 	if err != nil {
 		log.Fatal(err)
@@ -58,7 +59,7 @@ func main() {
 		defer cancel()
 		srv.Shutdown(c)
 	}()
-	log.Printf("burnbox listening on %s", cfg.Listen)
+	log.Printf("burnbox %s listening on %s", server.Version, cfg.Listen)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}

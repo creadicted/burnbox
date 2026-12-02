@@ -67,7 +67,12 @@ function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineS
   const [ports, setPorts] = useState<PortInfo[] | null>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const refresh = () => api.ports().then((r) => setPorts(r.ports)).catch((e) => setError(e.message))
+  const [scanning, setScanning] = useState(false)
+  const refresh = () => {
+    setScanning(true)
+    setError('')
+    return api.ports().then((r) => setPorts(r.ports)).catch((e) => setError(e.message)).finally(() => setScanning(false))
+  }
   useEffect(() => { refresh() }, [])
 
   const connect = async (port: string) => {
@@ -96,9 +101,9 @@ function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineS
       <div className="row">
         <h3>Serial ports</h3>
         <span className="grow" />
-        <button className="ghost small" onClick={refresh}>Rescan</button>
+        <button className="small" disabled={scanning} onClick={refresh}>{scanning ? 'Scanning…' : '⟳ Refresh'}</button>
       </div>
-      {ports === null && <p className="muted">Scanning…</p>}
+      {ports === null && scanning && <p className="muted">Scanning…</p>}
       {ports?.length === 0 && <p className="muted">No USB serial port found. Check the cable and that the laser is on.</p>}
       <ul className="pick">
         {options.map((p) => (
@@ -141,8 +146,27 @@ function LaserStep({ draft, setDraft, machine }: StepProps & { machine: MachineS
               </tbody>
             </table>
           )}
+          {live && s.$130 && <BedPreview w={+s.$130} h={+s.$131} x={machine.wpos[0]} y={machine.wpos[1]} />}
         </div>
       )}
+    </div>
+  )
+}
+
+function BedPreview({ w, h, x, y }: { w: number; h: number; x: number; y: number }) {
+  const cx = Math.min(Math.max(x, 0), w)
+  const cy = Math.min(Math.max(y, 0), h)
+  return (
+    <div className="bed-preview">
+      <svg viewBox={`-6 -6 ${w + 12} ${h + 12}`} role="img" aria-label="Work area preview">
+        <rect x={0} y={0} width={w} height={h} className="bed" />
+        <g transform={`translate(0 ${h}) scale(1 -1)`}>
+          <line x1={cx} y1={0} x2={cx} y2={h} className="xhair" />
+          <line x1={0} y1={cy} x2={w} y2={cy} className="xhair" />
+          <circle cx={cx} cy={cy} r={Math.max(w, h) / 60} className="head" />
+        </g>
+      </svg>
+      <div className="muted small">Work area {w} × {h} mm · head at X{x.toFixed(1)} Y{y.toFixed(1)}</div>
     </div>
   )
 }
@@ -161,7 +185,12 @@ function CameraStep({ draft, setDraft }: StepProps) {
   const [cams, setCams] = useState<CameraDevice[] | null>(null)
   const [stamp, setStamp] = useState(0)
   const [failed, setFailed] = useState(false)
-  useEffect(() => { api.ports().then((r) => setCams(r.cameras)) }, [])
+  const [scanning, setScanning] = useState(false)
+  const refresh = () => {
+    setScanning(true)
+    return api.ports().then((r) => setCams(r.cameras)).catch(() => {}).finally(() => setScanning(false))
+  }
+  useEffect(() => { refresh() }, [])
   const cam = draft.camera ?? {}
   const pick = async (c: Config['camera']) => {
     setDraft({ ...draft, camera: c })
@@ -175,6 +204,11 @@ function CameraStep({ draft, setDraft }: StepProps) {
         Pick the camera that watches the bed. A USB camera (the R2's built-in one, if it shows up over USB, or a webcam)
         is streamed by this box. You can also paste the URL of any network camera.
       </p>
+      <div className="row">
+        <h3>Cameras</h3>
+        <span className="grow" />
+        <button className="small" disabled={scanning} onClick={refresh}>{scanning ? 'Scanning…' : '⟳ Refresh'}</button>
+      </div>
       <ul className="pick">
         {cams?.map((c) => (
           <li key={c.path} className={cam.device === c.path ? 'sel' : ''}>
