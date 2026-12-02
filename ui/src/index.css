@@ -139,7 +139,7 @@ label.inline select { width: auto; }
 .seg button.on { background: var(--text); color: #111; }
 
 /* setup */
-.setup { max-width: 720px; margin: 0 auto; padding: 28px 18px; display: grid; gap: 18px; }
+.setup { max-width: 1040px; margin: 0 auto; padding: 28px 18px; display: grid; gap: 18px; }
 .setup-head, .setup-foot { display: flex; align-items: center; gap: 10px; }
 .steps { list-style: none; display: flex; gap: 8px; padding: 0; margin: 0; }
 .steps li { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 99px; background: var(--panel); color: var(--muted); font-size: 14px; }
@@ -172,3 +172,10 @@ button.fire:hover:not(:disabled), button.danger:hover:not(:disabled) { color: #f
 .bed-preview .xhair { stroke: #ff657355; stroke-width: 0.5; }
 .bed-preview .head { fill: #ff6573; }
 .app-version { text-align: center; padding: 16px 0; }
+
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+.cam-preview { margin-top: 0; }
+.pick li.fresh { border-color: var(--ok); animation: fresh-glow 2.4s ease-out; }
+.badge.new { color: #111; background: var(--ok); border-color: var(--ok); }
+@keyframes fresh-glow { 0% { background: #3ccf7f40; box-shadow: 0 0 0 4px #3ccf7f55; } 100% { background: transparent; box-shadow: 0 0 0 0 transparent; } }
