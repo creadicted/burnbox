@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { api, type ConfigResponse, type Op, type Preset } from '../../lib/api'
 import { prefsOf, speedFromUnit, speedInput, speedToUnit } from '../../lib/prefs'
-import { Button, cx, IconCheck, IconPlus, IconSearch, IconTrash, Input, NumField, Sheet, Switch } from '../../components'
+import { Button, cx, IconCheck, IconCopy, IconPlus, IconSearch, IconTrash, Input, NumField, Sheet, Switch } from '../../components'
 import { Swatch } from '../workspace/MaterialPicker'
 import '../guide/guide.css'
 import './materials.css'
 
 type Props = {
-  cfg: ConfigResponse; running: boolean
+  cfg: ConfigResponse; running: boolean; initial?: string
   onClose: () => void; onSaved: (c: ConfigResponse) => void
   onNotify: (msg: string, error?: boolean) => void
 }
@@ -18,10 +18,10 @@ const ROWS: { k: 'cut' | 'score' | 'engrave'; label: string }[] = [
 ]
 
 /** Materials: the list on the left, the selected material's settings on the right. */
-export function MaterialSheet({ cfg, running, onClose, onSaved, onNotify }: Props) {
+export function MaterialSheet({ cfg, running, initial, onClose, onSaved, onNotify }: Props) {
   const presets = cfg.config.presets
   const active = cfg.config.activePreset
-  const [sel, setSel] = useState(active)
+  const [sel, setSel] = useState(initial ?? active)
   const [drafts, setDrafts] = useState<Record<string, Preset>>({})
   const [q, setQ] = useState('')
   const [naming, setNaming] = useState(false)
@@ -63,6 +63,13 @@ export function MaterialSheet({ cfg, running, onClose, onSaved, onNotify }: Prop
     if (!n) return
     await api.savePreset({ ...p, name: n, category: 'Custom', starting: false, note: '' })
     await refresh(); setSel(n); setNaming(false); setNewName('')
+  })
+  const duplicate = () => run(async () => {
+    const names = new Set(presets.map((x) => x.name))
+    let n = `${saved.name} copy`
+    for (let i = 2; names.has(n); i++) n = `${saved.name} copy ${i}`
+    await api.savePreset({ ...p, name: n, starting: false })
+    await refresh(); setSel(n); onNotify(`${n} created`)
   })
   const remove = () => run(async () => {
     await api.deletePreset(saved.name)
@@ -115,7 +122,6 @@ export function MaterialSheet({ cfg, running, onClose, onSaved, onNotify }: Prop
                 {p.starting ? 'Typical starting values for a 20 W diode. A 10 W laser needs lower speeds. Run a test grid and save what works.' : 'Your values.'}
               </div>
             </div>
-            {isActive ? <span className="ok small">Active</span> : <Button variant="primary" disabled={running || saving || dirty(saved.name)} title={dirty(saved.name) ? 'Save first' : ''} onClick={use}>Use this material</Button>}
           </div>
           <table className="mat">
             <thead><tr><th /><th>Power %</th><th>Speed {unit}</th><th>Passes</th></tr></thead>
@@ -146,7 +152,9 @@ export function MaterialSheet({ cfg, running, onClose, onSaved, onNotify }: Prop
             {!isActive && (confirmDel
               ? <><span className="small">Delete {saved.name}?</span><Button size="sm" variant="danger" disabled={saving} onClick={remove}>Delete</Button><Button size="sm" variant="ghost" onClick={() => setConfirmDel(false)}>Keep</Button></>
               : <Button size="sm" variant="ghost" icon={<IconTrash size={14} />} disabled={running} onClick={() => setConfirmDel(true)}>Delete</Button>)}
+            <Button size="sm" variant="ghost" icon={<IconCopy size={14} />} disabled={running || saving} onClick={duplicate}>Duplicate</Button>
             <span className="grow" />
+            {isActive ? <span className="ok small">Active</span> : <Button disabled={running || saving || dirty(saved.name)} title={dirty(saved.name) ? 'Save first' : ''} onClick={use}>Use this material</Button>}
             {dirty(saved.name) && <Button variant="ghost" onClick={() => clearDraft(saved.name)}>Discard</Button>}
             <Button variant="primary" disabled={!dirty(saved.name) || saving || running || !p.name.trim()} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>
           </div>

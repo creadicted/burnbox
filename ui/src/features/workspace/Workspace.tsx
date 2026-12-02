@@ -45,6 +45,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('device')
   const [guideTab, setGuideTab] = useState<GuideTab>('basics')
   const [guideSetting, setGuideSetting] = useState<string | undefined>()
+  const [editMat, setEditMat] = useState<string | undefined>()
   const [matOpen, setMatOpen] = useState(false)
   const [ticked, setTicked] = useState<Record<number, boolean>>({})
   const [dismissed, setDismissed] = useState('')
@@ -249,7 +250,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   return (
     <div className="app">
       <TopBar cfg={cfg} machine={machine} step={step} scheme={scheme} moving={moving} pct={pct}
-        onMaterial={() => setMatOpen((o) => !o)} onEditMaterial={() => { setMatOpen(false); setSheet('material') }} onMachine={() => { setMatOpen(false); setSheet('machine') }} onGuide={() => openGuide()}
+        onMaterial={() => setMatOpen((o) => !o)} onEditMaterial={() => { setMatOpen(false); setEditMat(undefined); setSheet('material') }} onMachine={() => { setMatOpen(false); setSheet('machine') }} onGuide={() => openGuide()}
         onScheme={toggleScheme} onStop={stop} onReconnect={reconnect} />
       {cfg.warnings.map((w) => <Banner key={w} tone="warn">{w}</Banner>)}
       {machine.alarm && (
@@ -285,7 +286,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
           {toast && <Toast tone={toast.error ? 'error' : 'info'} onClose={() => setToast(null)}>{toast.msg}</Toast>}
           {matOpen && (
             <MaterialPicker cfg={cfg} disabled={running} onClose={() => setMatOpen(false)} onCfg={onCfg} onNotify={notify}
-              onEdit={() => { setMatOpen(false); setSheet('material') }} onGuide={() => openGuide('basics')} onGrid={() => openGuide('grid')} />
+              onEdit={(n) => { setMatOpen(false); setEditMat(n); setSheet('material') }} onGuide={() => openGuide('basics')} onGrid={() => openGuide('grid')} />
           )}
         </section>
 
@@ -310,7 +311,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
           onSettings={(k) => { setSettingsTab(k); setSheet('settings') }} onNotify={notify} />
       )}
       {sheet === 'material' && (
-        <MaterialSheet cfg={cfg} running={running} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={notify} />
+        <MaterialSheet cfg={cfg} initial={editMat} running={running} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={notify} />
       )}
       {sheet === 'settings' && (
         <SettingsSheet cfg={cfg} machine={machine} initialTab={settingsTab} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={(m) => notify(m)} />

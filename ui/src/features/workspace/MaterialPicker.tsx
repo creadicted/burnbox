@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type ConfigResponse, type Preset } from '../../lib/api'
 import { prefsOf, speedToUnit } from '../../lib/prefs'
-import { Button, IconAdjustmentsHorizontal, IconBook, IconCheck, IconPencil, IconPlus, IconScissors, IconSearch, IconTestPipe } from '../../components'
+import { Button, IconAdjustmentsHorizontal, IconBook, IconCheck, IconCopy, IconPencil, IconPlus, IconScissors, IconSearch, IconTestPipe } from '../../components'
 
 const GROUPS = ['Wood', 'Plastic', 'Paper and leather', 'Stone and metal', 'Custom']
 
@@ -13,7 +13,7 @@ export function Swatch({ p, size = 36 }: { p: Preset; size?: number }) {
 type Props = {
   cfg: ConfigResponse; disabled: boolean
   onClose: () => void; onCfg: (c: ConfigResponse) => void; onNotify: (m: string, error?: boolean) => void
-  onEdit: () => void; onGuide: () => void; onGrid: () => void
+  onEdit: (name: string) => void; onGuide: () => void; onGrid: () => void
 }
 
 export function MaterialPicker({ cfg, disabled, onClose, onCfg, onNotify, onEdit, onGuide, onGrid }: Props) {
@@ -35,6 +35,15 @@ export function MaterialPicker({ cfg, disabled, onClose, onCfg, onNotify, onEdit
   const pick = async (n: string) => {
     if (n === active) { onClose(); return }
     try { onCfg(await api.setActivePreset(n)); onNotify(`${n} loaded`); onClose() } catch (e) { onNotify((e as Error).message, true) }
+  }
+  const duplicate = async (p: Preset) => {
+    const names = new Set(cfg.config.presets.map((x) => x.name))
+    let n = `${p.name} copy`
+    for (let i = 2; names.has(n); i++) n = `${p.name} copy ${i}`
+    try {
+      onCfg(await api.savePreset({ ...p, name: n, starting: false }).then(() => api.config()))
+      onNotify(`${n} created`)
+    } catch (e) { onNotify((e as Error).message, true) }
   }
   const create = async () => {
     const n = name.trim()
@@ -62,13 +71,19 @@ export function MaterialPicker({ cfg, disabled, onClose, onCfg, onNotify, onEdit
             <div key={g}>
               <small>{g}</small>
               {rows.map((p) => (
-                <button key={p.name} type="button" className={`mrow${p.name === active ? ' on' : ''}`} disabled={disabled} onClick={() => pick(p.name)}>
-                  <Swatch p={p} />
-                  <span><b className="n">{p.name}</b>
-                    <span className="d"><span><IconScissors size={12} />{op({ ...p.cut })}</span><span><IconPencil size={12} />{op({ ...p.score, passes: 0 })}</span></span>
+                <div key={p.name} className={`mrow${p.name === active ? ' on' : ''}`}>
+                  <button type="button" className="mpick" disabled={disabled} onClick={() => pick(p.name)}>
+                    <Swatch p={p} />
+                    <span><b className="n">{p.name}</b>
+                      <span className="d"><span><IconScissors size={12} />{op({ ...p.cut })}</span><span><IconPencil size={12} />{op({ ...p.score, passes: 0 })}</span></span>
+                    </span>
+                    {p.name === active && <IconCheck size={18} className="tick" />}
+                  </button>
+                  <span className="macts">
+                    <button type="button" title="Edit" aria-label={`Edit ${p.name}`} onClick={() => onEdit(p.name)}><IconPencil size={15} />Edit</button>
+                    <button type="button" title="Duplicate" aria-label={`Duplicate ${p.name}`} disabled={disabled} onClick={() => duplicate(p)}><IconCopy size={15} />Duplicate</button>
                   </span>
-                  {p.name === active && <IconCheck size={18} className="tick" />}
-                </button>
+                </div>
               ))}
             </div>
           )
@@ -84,7 +99,7 @@ export function MaterialPicker({ cfg, disabled, onClose, onCfg, onNotify, onEdit
       ) : (
         <div className="mfoot">
           <Button size="sm" icon={<IconPlus size={14} />} disabled={disabled} onClick={() => setNaming(true)}>New preset</Button>
-          <Button size="sm" icon={<IconAdjustmentsHorizontal size={14} />} onClick={onEdit}>Edit values</Button>
+          <Button size="sm" icon={<IconAdjustmentsHorizontal size={14} />} onClick={() => onEdit(active)}>Edit values</Button>
           <Button size="sm" icon={<IconTestPipe size={14} />} onClick={onGrid}>Test grid</Button>
           <Button size="sm" variant="ghost" icon={<IconBook size={14} />} onClick={onGuide}>Guide</Button>
         </div>

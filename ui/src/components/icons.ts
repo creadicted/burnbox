@@ -20,6 +20,7 @@ export {
   IconChevronRight,
   IconCircleCheck,
   IconCircleDot,
+  IconCopy,
   IconCpu,
   IconCrosshair,
   IconDoor,

@@ -41,8 +41,5 @@ Alarms show as a pinned banner with Home and Unlock above the bed, as specified,
 ### Settings guide: line interval and overscan editing
 The guide explains line interval and overscan; they can now be edited in the Machine sheet's Material column, but the guide has no "apply this value" button.
 
-### Zone tool
-The old "Zone" (frame an area you draw) is kept as an extra tool (`Z`) because it was existing behaviour, although it is not in the mockup's tool bar. Decide whether it stays.
-
 ## Done in 0.1.0
 See `CHANGELOG.md`.
