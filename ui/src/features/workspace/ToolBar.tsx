@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react'
-import { cx, IconArrowBackUp, IconCamera, IconGrid4x4, IconHandStop, IconPointer, IconRuler2, IconSquareDashed, IconTarget, IconUpload, IconWood } from '../../components'
+import { cx, IconArrowBackUp, IconCamera, IconGrid4x4, IconHandStop, IconInfoCircle, IconPointer, IconRuler2, IconSquareDashed, IconTarget, IconUpload, IconWood } from '../../components'
 
-export type Tool = 'select' | 'pan' | 'measure' | 'zone'
+export type Tool = 'select' | 'pan' | 'measure' | 'zone' | 'move' | 'inspect'
 
 type Props = {
   tool: Tool; onTool: (t: Tool) => void
-  laserTab: boolean; onLaser: () => void
   camera: boolean; cameraAvailable: boolean; onCamera: () => void
   material: boolean; onMaterial: () => void
   grid: boolean; onGrid: () => void
@@ -22,10 +21,11 @@ export function ToolBar(p: Props) {
       { id: 'select', tip: 'Select', key: 'V', icon: <IconPointer size={20} />, on: p.tool === 'select', run: () => p.onTool('select') },
       { id: 'pan', tip: 'Pan', key: 'H', icon: <IconHandStop size={20} />, on: p.tool === 'pan', run: () => p.onTool('pan') },
       { id: 'measure', tip: 'Measure', key: 'M', icon: <IconRuler2 size={20} />, on: p.tool === 'measure', run: () => p.onTool('measure') },
+      { id: 'inspect', tip: 'Inspect an object', key: 'I', icon: <IconInfoCircle size={20} />, on: p.tool === 'inspect', run: () => p.onTool('inspect') },
       { id: 'zone', tip: 'Frame an area', key: 'Z', icon: <IconSquareDashed size={20} />, on: p.tool === 'zone', run: () => p.onTool('zone') },
     ],
     [
-      { id: 'laser', tip: 'Move laser', key: 'J', icon: <IconTarget size={20} />, on: p.laserTab, run: p.onLaser },
+      { id: 'laser', tip: 'Move laser: click the bed to send the head there', key: 'J', icon: <IconTarget size={20} />, on: p.tool === 'move', run: () => p.onTool('move') },
       { id: 'camera', tip: p.cameraAvailable ? 'Camera overlay' : 'Camera overlay (set up a camera first)', key: 'C', icon: <IconCamera size={20} />, on: p.camera, disabled: !p.cameraAvailable, run: p.onCamera },
       { id: 'material', tip: 'Material preview', key: 'W', icon: <IconWood size={20} />, on: p.material, run: p.onMaterial },
       { id: 'grid', tip: 'Grid and snap', key: 'G', icon: <IconGrid4x4 size={20} />, on: p.grid, run: p.onGrid },

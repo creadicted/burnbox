@@ -219,6 +219,12 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const reconnect = () => act(() => api.connect(cfg.config.serialPort, cfg.config.baud || 115200))
   const openGuide = (t: GuideTab = 'basics', setting?: string) => { setGuideTab(t); setGuideSetting(setting); setSheet('guide'); setMatOpen(false) }
 
+  const chooseTool = (t: Tool) => { setTool(t); if (t === 'move') setTab('laser') }
+  const goTo = (p: Point) => {
+    if (!laser.canMove) { notify(!machine.connected ? 'The laser is offline.' : laser.needHome ? 'Home the laser first: its position is unknown.' : 'The laser is busy or in alarm.', true); return }
+    laser.goTo(p)
+  }
+
   // ---- keys ----
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
@@ -233,8 +239,8 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
     if (e.ctrlKey || sheet || pending) return
     const k = e.key.toLowerCase()
     const map: Record<string, () => void> = {
-      v: () => setTool('select'), h: () => setTool('pan'), m: () => setTool('measure'), z: () => setTool('zone'),
-      j: () => setTab('laser'), w: () => setView({ material: !view.material }), g: () => setView({ grid: !view.grid }),
+      v: () => chooseTool('select'), h: () => chooseTool('pan'), m: () => chooseTool('measure'), z: () => chooseTool('zone'), i: () => chooseTool('inspect'),
+      j: () => chooseTool('move'), w: () => setView({ material: !view.material }), g: () => setView({ grid: !view.grid }),
       o: () => input.current?.click(),
       c: () => { if (cameraSrc) setView({ camera: !view.camera }) },
     }
@@ -267,9 +273,9 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
         <section className="stage">
           <Bed cfg={cfg} job={job} preview={preview} machine={machine} locked={running} tool={tool} view={view}
             burn={burnFrac !== null ? info.burn : null} zone={zone} onZone={setZone} canResize={canResize}
-            fitKey={fitKey} onZoom={setZoom} cameraSrc={cameraSrc}
+            fitKey={fitKey} onZoom={setZoom} onGoTo={goTo} cameraSrc={cameraSrc}
             onMove={(p) => moveJob(p)} onResize={resizeJob} onFile={openFile} />
-          <ToolBar tool={tool} onTool={setTool} laserTab={tab === 'laser'} onLaser={() => setTab(tab === 'laser' ? 'job' : 'laser')}
+          <ToolBar tool={tool} onTool={chooseTool}
             camera={view.camera} cameraAvailable={!!cameraSrc} onCamera={() => setView({ camera: !view.camera })}
             material={view.material} onMaterial={() => setView({ material: !view.material })}
             grid={view.grid} onGrid={() => setView({ grid: !view.grid })}

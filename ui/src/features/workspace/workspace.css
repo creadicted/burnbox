@@ -199,3 +199,20 @@
   .pos span { display: none; }
   .statusbar { overflow-x: auto; }
 }
+
+.vec.pick { stroke: #fff; stroke-width: 3; opacity: .9; }
+rect.pick { fill: none; stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.goto circle { fill: none; stroke: var(--laser); stroke-width: 1.5; }
+.goto path { stroke: var(--laser); stroke-width: 1.5; fill: none; }
+.goto { pointer-events: none; }
+.inspect-pop { position: absolute; z-index: 4; width: 236px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 10px 12px; font-size: 12px; }
+.inspect-pop.laser { border-top: 3px solid var(--laser); }
+.inspect-pop.engrave { border-top: 3px solid var(--engrave); }
+.inspect-pop.image { border-top: 3px solid var(--image); }
+.ip-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 13px; }
+.ip-head button { background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; padding: 0 2px; }
+.inspect-pop dl { margin: 0; display: grid; gap: 3px; }
+.inspect-pop dl > div { display: flex; justify-content: space-between; gap: 10px; }
+.inspect-pop dt { color: var(--muted); }
+.inspect-pop dd { margin: 0; text-align: right; }
+.inspect-pop p { margin: 8px 0 0; color: var(--muted); line-height: 1.4; }

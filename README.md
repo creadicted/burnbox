@@ -11,7 +11,7 @@ No layer tables, no 200 options.
 
 The UI follows one flow, **Place, Frame, Burn**, in a night scheme (default) or a light "Workshop" scheme (sun/moon button).
 
-- **Bed** with rulers, the chosen material as the bed colour (or a plain plate), grid and snapping, a camera underlay, and the laser head. Tools (single keys): Select `V`, Pan `H` (or Space + drag, wheel zooms), Measure `M`, Frame an area `Z`, Move laser `J`, Camera `C`, Material preview `W`, Grid and snap `G`, Open file `O`, Undo `Ctrl+Z` (job moves and resizes).
+- **Bed** with rulers, the chosen material as the bed colour (or a plain plate), grid and snapping, a camera underlay, and the laser head. Tools (single keys): Select `V`, Pan `H` (or Space + drag, wheel zooms), Measure `M`, Inspect an object `I`, Frame an area `Z`, Move laser `J` (click the bed to send the head there), Camera `C`, Material preview `W`, Grid and snap `G`, Open file `O`, Undo `Ctrl+Z` (job moves and resizes).
 - **Open a file**: SVG (red lines cut, other colors engrave, changeable per color), PNG/JPG (dithered and raster-engraved), or G-code (sent as-is with its own settings).
 - **Place it**: drag the job, nudge it with the arrow keys, scale it from a corner or the W field, type X/Y, centre it or move it to the laser. Anything that would leave the bed (overscan included) is refused before the laser moves.
 - **What happens**: one row per operation (Cut, Engrave lines, Engrave image) with power, speed and passes. Edits apply to this job only, with a live estimate.

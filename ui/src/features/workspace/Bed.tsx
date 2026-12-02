@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ConfigResponse, Job, MachineState, Point, Zone } from '../../lib/api'
 import { machineToBed, prefsOf, snapDelta } from '../../lib/prefs'
+import { describe, hitTest, pathOf, type Hit } from '../../lib/inspect'
 import type { Burn } from '../../lib/progress'
 import type { Tool } from './ToolBar'
 
@@ -19,6 +20,8 @@ type Props = {
   /** Bump to refit the whole bed into view. */
   fitKey: number
   onZoom: (pct: number) => void
+  /** Move tool: send the laser head to a bed position. */
+  onGoTo: (p: Point) => void
   cameraSrc: string | null
   /** The job was dropped at a new place (commit = the drag ended). */
   onMove: (p: Point, commit: boolean) => void
@@ -28,7 +31,7 @@ type Props = {
 }
 
 export function Bed(props: Props) {
-  const { cfg, job, preview, machine, locked, tool, view, burn, zone, onZone, canResize, fitKey, onZoom, cameraSrc, onMove, onResize, onFile } = props
+  const { cfg, job, preview, machine, locked, tool, view, burn, zone, onZone, canResize, fitKey, onZoom, onGoTo, cameraSrc, onMove, onResize, onFile } = props
   const W = cfg.bedWidth, H = cfg.bedHeight
   const prefs = prefsOf(cfg.config)
   const wrap = useRef<HTMLDivElement>(null)
@@ -43,6 +46,7 @@ export function Bed(props: Props) {
   const [zoneFrom, setZoneFrom] = useState<Point | null>(null)
   const [meas, setMeas] = useState<Point[]>([])
   const [cursor, setCursor] = useState<Point | null>(null)
+  const [picked, setPicked] = useState<{ hit: Hit; x: number; y: number } | null>(null)
 
   useLayoutEffect(() => {
     const el = wrap.current!
@@ -67,6 +71,7 @@ export function Bed(props: Props) {
 
   useEffect(() => { if (!drag && !rs) setOff(job?.offset ?? { x: 0, y: 0 }) }, [job, drag, rs])
   useEffect(() => { if (tool !== 'measure') setMeas([]) }, [tool])
+  useEffect(() => { setPicked(null) }, [tool, job])
 
   // Space held = pan with the select tool too.
   useEffect(() => {
@@ -182,6 +187,13 @@ export function Bed(props: Props) {
       setMeas((m) => (m.length === 1 ? [m[0], p] : [p]))
       return
     }
+    if (tool === 'move') { onGoTo(inBed(toBed(e))); return }
+    if (tool === 'inspect') {
+      const r = wrap.current!.getBoundingClientRect()
+      const hit = job ? hitTest(job, toBed(e), Math.max(prefs.clickTolerance, 4) / c.s) : null
+      setPicked(hit ? { hit, x: e.clientX - r.left, y: e.clientY - r.top } : null)
+      return
+    }
     if (tool === 'zone' && !locked) {
       el.setPointerCapture(e.pointerId)
       setZoneFrom(snapPoint(toBed(e)))
@@ -272,7 +284,7 @@ export function Bed(props: Props) {
   const jw = ((b?.maxX ?? 0) - (b?.minX ?? 0)) * k, jh = ((b?.maxY ?? 0) - (b?.minY ?? 0)) * k
   const jl = rs ? rs.anchor.x + (jx - rs.anchor.x) * k : jx
   const jb = rs ? rs.anchor.y + (jy - rs.anchor.y) * k : jy
-  const cls = panning ? (pan ? 'grabbing' : 'grab') : tool === 'measure' || tool === 'zone' ? 'cross' : ''
+  const cls = panning ? (pan ? 'grabbing' : 'grab') : tool === 'measure' || tool === 'zone' || tool === 'move' || tool === 'inspect' ? 'cross' : ''
 
   const camStyle = (() => {
     const w = W * c.s, h = H * c.s
@@ -335,6 +347,16 @@ export function Bed(props: Props) {
                       style={{ fill: g.mode === 'engrave' ? burnt : 'none', fillOpacity: burn && i / g.cells.length < burn.cut ? 0.9 : 0.1 + tone * 0.5 }} />
                   )
                 })}
+                {picked && (() => {
+                  const h = picked.hit
+                  if (h.kind === 'cell' && job!.grid) {
+                    const g = job!.grid, i = h.index
+                    return <rect className="pick" x={off.x + (i % g.cols) * (g.cell + g.gap)} y={H - off.y - Math.floor(i / g.cols) * (g.cell + g.gap) - g.cell} width={g.cell} height={g.cell} />
+                  }
+                  if (h.kind === 'raster') return <rect className="pick" x={jx} y={H - jy - (b!.maxY - b!.minY)} width={b!.maxX - b!.minX} height={b!.maxY - b!.minY} />
+                  const pts = pathOf(job!, h)
+                  return pts ? <path className="vec pick" d={d(pts)} /> : null
+                })()}
                 {!job!.grid && job!.analysis.cuts?.map((pa, i) => (
                   <path key={'c' + i} d={d(pa)} className="vec cut" style={burn && i < done(job!.analysis.cuts!.length, burn.cut) ? { stroke: burnt } : undefined} />
                 ))}
@@ -373,6 +395,13 @@ export function Bed(props: Props) {
             </g>
           )
         })()}
+        {tool === 'move' && cursor && (
+          <g className="goto" transform={`translate(${sx(clampN(cursor.x, 0, W))} ${sy(clampN(cursor.y, 0, H))})`}>
+            <circle r={7} /><path d="M-12 0H-4M4 0H12M0 -12V-4M0 4V12" />
+            <g transform="translate(0 -20)"><rect x={-66} y={-10} width={132} height={20} rx={4} className="size-tag" />
+              <text textAnchor="middle" y={4} className="size-text">Go to {clampN(cursor.x, 0, W).toFixed(1)}, {clampN(cursor.y, 0, H).toFixed(1)}</text></g>
+          </g>
+        )}
         {machine.connected && (
           <g className={`head ${hot ? 'hot' : ''} ${paused ? 'paused' : ''}`} transform={`translate(${sx(head.x)} ${sy(head.y)})`}>
             <circle r={10} className="ring" />
@@ -382,6 +411,18 @@ export function Bed(props: Props) {
         )}
         <g className="rulers">{ticks}</g>
       </svg>
+      {picked && job && (() => {
+        const info = describe(job, picked.hit, prefs.speedUnit, cfg.preset)
+        const left = Math.min(Math.max(picked.x + 44, 8), Math.max(8, px.w - 250)), top = Math.min(Math.max(picked.y - 10, 8), Math.max(8, px.h - 60 - info.rows.length * 22))
+        return (
+          <div className={`inspect-pop ${info.tone}`} style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
+            <div className="ip-head"><b>{info.title}</b><button type="button" aria-label="Close" onClick={() => setPicked(null)}>×</button></div>
+            <dl>{info.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="mono">{v}</dd></div>)}</dl>
+            {info.note && <p>{info.note}</p>}
+          </div>
+        )
+      })()}
+      {tool === 'inspect' && !picked && job && <div className="bed-empty">Click an object to see its settings</div>}
       {!job && <div className="bed-empty">Drop an SVG, image or G-code file here</div>}
     </div>
   )
