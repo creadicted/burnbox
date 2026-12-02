@@ -5,7 +5,9 @@ import { CameraStep, LaserStep } from './Setup'
 
 // Device settings describe the hardware (laser, camera); Settings are
 // preferences of the app itself.
-const DEVICE = ['Laser', 'Basic settings', 'Camera', 'Work area'] as const
+const DEVICE = ['Laser', 'Basic settings', 'Job checklist', 'Camera', 'Work area'] as const
+// Menu entries shown indented under the entry above them.
+const SUB: readonly string[] = ['Job checklist']
 const APP = ['Units & Grid', 'Snapping', 'Move increments', 'Camera view'] as const
 type Section = (typeof DEVICE)[number] | (typeof APP)[number]
 
@@ -41,7 +43,7 @@ export function Settings({ kind, cfg, machine, onDone, onCancel }: {
       <div className="settings-body">
         <nav className="settings-menu card">
           {sections.map((s) => (
-            <button key={s} className={s === section ? 'on' : ''} onClick={() => setSection(s)}>{s}</button>
+            <button key={s} className={(s === section ? 'on' : '') + (SUB.includes(s) ? ' sub' : '')} onClick={() => setSection(s)}>{s}</button>
           ))}
           {kind === 'app' && <p className="muted small">Material settings are in the Material card next to the bed.</p>}
         </nav>
@@ -49,6 +51,7 @@ export function Settings({ kind, cfg, machine, onDone, onCancel }: {
           <h2>{section}</h2>
           {section === 'Laser' && <LaserStep draft={draft} setDraft={setDraft} machine={machine} />}
           {section === 'Basic settings' && <BasicSettings draft={draft} setDraft={setDraft} />}
+          {section === 'Job checklist' && <JobChecklist draft={draft} setDraft={setDraft} />}
           {section === 'Camera' && <CameraStep draft={draft} setDraft={setDraft} />}
           {section === 'Work area' && <WorkArea draft={draft} setDraft={setDraft} machine={machine} />}
           {section === 'Units & Grid' && <UnitsGrid draft={draft} setDraft={setDraft} />}
@@ -222,22 +225,11 @@ function CameraView(props: FormProps) {
 
 function BasicSettings({ draft, setDraft }: FormProps) {
   const set = (patch: Partial<Config>) => setDraft({ ...draft, ...patch })
-  const cl = draft.checklist ?? { enabled: false, items: [] }
   const fin = draft.finish ?? { enabled: false, x: 0, y: 0 }
   const frame = draft.frame
   return (
     <div className="form">
       <h3>Job</h3>
-      <label className="check">
-        <input type="checkbox" checked={cl.enabled} onChange={(e) => set({ checklist: { ...cl, enabled: e.target.checked } })} />
-        Enable job checklist
-      </label>
-      <label>
-        Checklist (one item per line)
-        <textarea rows={5} disabled={!cl.enabled} value={cl.items.join('\n')}
-          onChange={(e) => set({ checklist: { ...cl, items: e.target.value.split('\n') } })} />
-      </label>
-      <p className="muted small">Every item must be ticked before Start is enabled, e.g. exhaust fan on, glasses on.</p>
       <label className="check">
         <input type="checkbox" checked={fin.enabled} onChange={(e) => set({ finish: { ...fin, enabled: e.target.checked } })} />
         Return to finish position after a job
@@ -282,6 +274,25 @@ function BasicSettings({ draft, setDraft }: FormProps) {
         <input type="number" min={0} max={60000} step={500} value={draft.whitespaceSpeed ?? 0} onChange={(e) => set({ whitespaceSpeed: +e.target.value })} />
       </label>
       <p className="muted small">Speed through blank stretches of an image engrave, when faster than the engrave speed. Saves time on images with big empty areas.</p>
+    </div>
+  )
+}
+
+function JobChecklist({ draft, setDraft }: FormProps) {
+  const set = (patch: Partial<Config>) => setDraft({ ...draft, ...patch })
+  const cl = draft.checklist ?? { enabled: false, items: [] }
+  return (
+    <div className="form">
+      <label className="check">
+        <input type="checkbox" checked={cl.enabled} onChange={(e) => set({ checklist: { ...cl, enabled: e.target.checked } })} />
+        Enable job checklist
+      </label>
+      <label>
+        Checklist (one item per line)
+        <textarea rows={5} disabled={!cl.enabled} value={cl.items.join('\n')}
+          onChange={(e) => set({ checklist: { ...cl, items: e.target.value.split('\n') } })} />
+      </label>
+      <p className="muted small">Every item must be ticked before Start is enabled, e.g. exhaust fan on, glasses on.</p>
     </div>
   )
 }

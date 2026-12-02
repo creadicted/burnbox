@@ -5,7 +5,7 @@ All notable changes to this project are documented here. The current version is 
 ## [0.0.7]
 
 - Device settings: new Basic settings section modelled on LightBurn's Basic Settings tab.
-- Job checklist: optional, editable list (default: lid closed, air assist, exhaust fan, eye protection) that must be fully ticked before Start is enabled.
+- Job checklist (own sub-entry under Basic settings in the menu): optional, editable list (default: lid closed, air assist, exhaust fan, eye protection) that must be fully ticked before Start is enabled.
 - Return to finish position: after a job the laser is switched off and the head goes to a chosen bed position (refused if outside the bed).
 - Frame continuously: Frame and Zone repeat the outline (up to 100 laps) until Stop.
 - Framing uses dynamic laser power (M4) so the laser never fires while the head is standing still, which triggered the controller's fire alert; continuous laps keep the laser armed instead of switching it off and on at every lap.
