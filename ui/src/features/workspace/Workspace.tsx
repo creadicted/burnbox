@@ -4,6 +4,7 @@ import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ImageSe
 import { burnInfo } from '../../lib/progress'
 import { useScheme } from '../../lib/scheme'
 import { Banner, Button, IconArrowsMove, IconMaximize, Toast } from '../../components'
+import { MaterialSheet } from '../materials/MaterialSheet'
 import { MachineSheet } from '../machine/MachineSheet'
 import { SettingsGuide, type GuideTab } from '../guide/SettingsGuide'
 import { Bed, type BedView } from './Bed'
@@ -39,7 +40,7 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
   const [tool, setTool] = useState<Tool>('select')
   const [view, setViewState] = useState<BedView>(loadView)
   const [zone, setZone] = useState<Zone | null>(null)
-  const [sheet, setSheet] = useState<null | 'machine' | 'guide'>(!cfg.setUp ? 'machine' : null)
+  const [sheet, setSheet] = useState<null | 'machine' | 'material' | 'guide'>(!cfg.setUp ? 'machine' : null)
   const [guideTab, setGuideTab] = useState<GuideTab>('basics')
   const [guideSetting, setGuideSetting] = useState<string | undefined>()
   const [matOpen, setMatOpen] = useState(false)
@@ -282,7 +283,7 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
           {toast && <Toast tone={toast.error ? 'error' : 'info'} onClose={() => setToast(null)}>{toast.msg}</Toast>}
           {matOpen && (
             <MaterialPicker cfg={cfg} disabled={running} onClose={() => setMatOpen(false)} onCfg={onCfg} onNotify={notify}
-              onEdit={() => { setMatOpen(false); setSheet('machine') }} onGuide={() => openGuide('basics')} onGrid={() => openGuide('grid')} />
+              onEdit={() => { setMatOpen(false); setSheet('material') }} onGuide={() => openGuide('basics')} onGrid={() => openGuide('grid')} />
           )}
         </section>
 
@@ -304,7 +305,10 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
 
       {sheet === 'machine' && (
         <MachineSheet cfg={cfg} machine={machine} firstRun={!cfg.setUp} onClose={() => setSheet(null)} onSaved={onCfg}
-          onSettings={(k) => { setSheet(null); onScreen(k) }} onGuide={(t) => openGuide(t)} onNotify={notify} />
+          onSettings={(k) => { setSheet(null); onScreen(k) }} onNotify={notify} />
+      )}
+      {sheet === 'material' && (
+        <MaterialSheet cfg={cfg} running={running} onClose={() => setSheet(null)} onSaved={onCfg} onGuide={(t) => openGuide(t)} onNotify={notify} />
       )}
       {sheet === 'guide' && (
         <SettingsGuide cfg={cfg} machine={machine} job={job} initialTab={guideTab} initialSetting={guideSetting} onClose={() => setSheet(null)} onCfg={onCfg}

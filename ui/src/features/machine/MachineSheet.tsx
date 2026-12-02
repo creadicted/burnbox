@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import { api, type CameraDevice, type Config, type ConfigResponse, type MachineState, type Op, type Preset, type PortInfo } from '../../lib/api'
-import { prefsOf, speedFromUnit, speedInput, speedToUnit } from '../../lib/prefs'
+import { api, type CameraDevice, type Config, type ConfigResponse, type MachineState, type PortInfo } from '../../lib/api'
 import {
-  Button, cx, IconAdjustmentsHorizontal, IconBook, IconCamera, IconCpu, IconPlugConnectedX, IconRefresh, IconTestPipe, IconUsb,
-  Input, NumField, Segmented, Sheet, Switch,
+  Button, cx, IconAdjustmentsHorizontal, IconCamera, IconCpu, IconPlugConnectedX, IconRefresh, IconUsb,
+  Input, NumField, Segmented, Sheet,
 } from '../../components'
 import './machine.css'
 
@@ -13,25 +12,23 @@ type Props = {
   onClose: () => void
   onSaved: (c: ConfigResponse) => void
   onSettings: (kind: 'device' | 'app') => void
-  onGuide: (tab: 'basics' | 'grid') => void
   onNotify: (msg: string, error?: boolean) => void
 }
 
-type Draft = { cfg: Config; preset: Preset }
+type Draft = { cfg: Config }
 
-export function MachineSheet({ cfg, machine, firstRun, onClose, onSaved, onSettings, onGuide, onNotify }: Props) {
-  const [d, setD] = useState<Draft>({ cfg: cfg.config, preset: cfg.config.preset })
+export function MachineSheet({ cfg, machine, firstRun, onClose, onSaved, onSettings, onNotify }: Props) {
+  const [d, setD] = useState<Draft>({ cfg: cfg.config })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const dirty = JSON.stringify(d.cfg) !== JSON.stringify(cfg.config) || JSON.stringify(d.preset) !== JSON.stringify(cfg.config.preset)
+  const dirty = JSON.stringify(d.cfg) !== JSON.stringify(cfg.config)
   const running = !!machine.program?.running
 
   const save = async () => {
     setSaving(true)
     setError('')
     try {
-      if (JSON.stringify(d.preset) !== JSON.stringify(cfg.config.preset)) await api.savePreset(d.preset)
-      const res = JSON.stringify(d.cfg) !== JSON.stringify(cfg.config) ? await api.saveSetup({ ...d.cfg, preset: d.preset }) : await api.config()
+      const res = JSON.stringify(d.cfg) !== JSON.stringify(cfg.config) ? await api.saveSetup(d.cfg) : await api.config()
       onSaved(res)
       onNotify('Saved')
       if (!firstRun) onClose()
@@ -48,12 +45,11 @@ export function MachineSheet({ cfg, machine, firstRun, onClose, onSaved, onSetti
       <div className="cols">
         <LaserColumn d={d} setD={setD} machine={machine} running={running} onNotify={onNotify} />
         <CameraColumn d={d} setD={setD} />
-        <MaterialColumn d={d} setD={setD} unit={prefsOf(d.cfg).speedUnit} onGuide={onGuide} />
       </div>
       <div className="sheet-foot">
         {error && <span className="error small">{error}</span>}
         <span className="grow" />
-        {dirty && <Button variant="ghost" onClick={() => setD({ cfg: cfg.config, preset: cfg.config.preset })}>Discard</Button>}
+        {dirty && <Button variant="ghost" onClick={() => setD({ cfg: cfg.config })}>Discard</Button>}
         <Button variant="primary" disabled={!dirty || saving || !d.cfg.serialPort} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>
       </div>
     </Sheet>
@@ -118,6 +114,9 @@ function LaserColumn({ d, setD, machine: m, running, onNotify }: ColProps & { ma
           onChange={(w) => setD({ ...d, cfg: { ...d.cfg, laserWatts: w, bedWidth: 300, bedHeight: w === 10 ? 210 : 190 } })} />
       </div>
       <label className="fl">Name<Input value={d.cfg.name ?? ''} maxLength={60} placeholder="Ortur R2" onChange={(e) => setD({ ...d, cfg: { ...d.cfg, name: e.target.value } })} /></label>
+      <div className="toggle"><span>Frame laser power</span>
+        <NumField aria-label="Frame laser power" unit="%" min={0} max={5} step={0.5} value={d.cfg.frame.power} className="narrow"
+          onChange={(e) => setD({ ...d, cfg: { ...d.cfg, frame: { ...d.cfg.frame, power: e.target.valueAsNumber || 0 } } })} /></div>
       {err && <p className="error small">{err}</p>}
       {tiles.length > 0 ? (
         <div className="checks">
@@ -180,50 +179,6 @@ function CameraColumn({ d, setD }: ColProps) {
             onBlur={() => cam.url && pick({ ...cam, device: '' })} />
         </label>
       )}
-    </div>
-  )
-}
-
-function MaterialColumn({ d, setD, unit, onGuide }: ColProps & { unit: ReturnType<typeof prefsOf>['speedUnit']; onGuide: Props['onGuide'] }) {
-  const p = d.preset
-  const set = (k: 'cut' | 'score' | 'engrave', o: Op) => setD({ ...d, preset: { ...p, [k]: o } })
-  const lim = speedInput(unit)
-  const rows: { k: 'cut' | 'score' | 'engrave'; label: string }[] = [{ k: 'cut', label: 'Cut' }, { k: 'score', label: 'Engrave lines' }, { k: 'engrave', label: 'Engrave image' }]
-  return (
-    <div className="col">
-      <h4><IconAdjustmentsHorizontal size={16} />Material</h4>
-      <p className="sub">Starting values for a 20 W diode. A 10 W laser needs lower speeds.</p>
-      <label className="fl">Name<Input value={p.name} readOnly title="Rename by creating a new preset in the material picker" /></label>
-      <table className="mat">
-        <thead><tr><th /><th>Power %</th><th>Speed {unit}</th><th>Passes</th></tr></thead>
-        <tbody>
-          {rows.map(({ k, label }) => {
-            const o = p[k]
-            return (
-              <tr key={k} className={cx(o.off && 'off')}>
-                <td><label className="usebox"><input type="checkbox" checked={!o.off} aria-label={`Use ${label}`} onChange={(e) => set(k, { ...o, off: !e.target.checked })} />{label}</label></td>
-                <td><NumField aria-label={`${label} power`} min={0} max={100} disabled={o.off} value={o.power} onChange={(e) => set(k, { ...o, power: e.target.valueAsNumber || 0 })} /></td>
-                <td><NumField aria-label={`${label} speed`} {...lim} disabled={o.off} value={speedToUnit(o.speed, unit)} onChange={(e) => set(k, { ...o, speed: speedFromUnit(e.target.valueAsNumber || 0, unit) })} /></td>
-                <td><NumField aria-label={`${label} passes`} min={1} max={20} step={1} disabled={o.off} value={o.passes} onChange={(e) => set(k, { ...o, passes: Math.round(e.target.valueAsNumber) || 1 })} /></td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-      <div className="toggle"><Switch label="Air assist on during jobs" checked={p.airAssist} onChange={(e) => setD({ ...d, preset: { ...p, airAssist: e.target.checked } })} /></div>
-      <div className="toggle"><span>Line interval</span>
-        <NumField aria-label="Line interval" unit="mm" min={0.03} max={1} step={0.01} value={p.lineInterval} className="narrow"
-          onChange={(e) => setD({ ...d, preset: { ...p, lineInterval: e.target.valueAsNumber || 0.1 } })} /></div>
-      <div className="toggle"><span>Overscan</span>
-        <NumField aria-label="Overscan" unit="mm" min={0} max={20} step={0.5} value={p.overscan} className="narrow"
-          onChange={(e) => setD({ ...d, preset: { ...p, overscan: e.target.valueAsNumber || 0 } })} /></div>
-      <div className="toggle"><span>Frame laser power</span>
-        <NumField aria-label="Frame laser power" unit="%" min={0} max={5} step={0.5} value={d.cfg.frame.power} className="narrow"
-          onChange={(e) => setD({ ...d, cfg: { ...d.cfg, frame: { ...d.cfg.frame, power: e.target.valueAsNumber || 0 } } })} /></div>
-      <div className="row" style={{ marginTop: 12 }}>
-        <Button size="sm" icon={<IconBook size={14} />} onClick={() => onGuide('basics')}>Settings guide</Button>
-        <Button size="sm" icon={<IconTestPipe size={14} />} onClick={() => onGuide('grid')}>Test grid</Button>
-      </div>
     </div>
   )
 }
