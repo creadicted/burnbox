@@ -40,6 +40,7 @@ export type Config = {
   listen: string
   serialPort: string
   baud: number
+  name?: string
   laserWatts?: number
   autoHome?: boolean
   bedFromController?: boolean

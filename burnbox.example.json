@@ -2,6 +2,7 @@
   "listen": ":8080",
   "serialPort": "",
   "baud": 115200,
+  "name": "",
   "bedWidth": 300,
   "bedHeight": 190,
   "laserWatts": 20,

@@ -27,6 +27,7 @@ type Config struct {
 	Listen     string  `json:"listen"`
 	SerialPort string  `json:"serialPort"` // "auto", "/dev/ttyUSB0", ...
 	Baud       int     `json:"baud"`
+	Name       string  `json:"name"`       // display name of the laser, e.g. "Ortur R2 (10W)"; empty shows the port
 	LaserWatts int     `json:"laserWatts"` // 10 or 20 (Ortur R2 model); 0 means 20
 	BedWidth   float64 `json:"bedWidth"`   // mm work area; used when BedFromController is off
 	BedHeight  float64 `json:"bedHeight"`

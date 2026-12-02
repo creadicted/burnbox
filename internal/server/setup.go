@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/konrad/burnbox/internal/grbl"
 )
@@ -90,6 +91,11 @@ func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if cfg.BedWidth < 10 || cfg.BedWidth > 2000 || cfg.BedHeight < 10 || cfg.BedHeight > 2000 {
 		fail(w, 400, errors.New("work area must be 10 to 2000 mm"))
+		return
+	}
+	cfg.Name = strings.TrimSpace(cfg.Name)
+	if len(cfg.Name) > 60 {
+		fail(w, 400, errors.New("name must be at most 60 characters"))
 		return
 	}
 	if err := cfg.UI.validate(); err != nil {

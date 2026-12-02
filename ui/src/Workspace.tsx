@@ -82,11 +82,11 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
     <div className="app">
       <header className="top">
         <div className="brand"><span className="dot" />Burnbox</div>
-        <StatusPill m={machine} />
+        <StatusPill m={machine} name={cfg.config.name} />
+        <button className="ghost small cog" title="Device settings" aria-label="Device settings" onClick={() => onScreen('device')}>⚙</button>
         <span className="grow" />
         <Version />
         <span className="muted small">{cfg.preset.name}</span>
-        <button className="ghost small" onClick={() => onScreen('device')}>Device settings</button>
         <button className="ghost small" onClick={() => onScreen('app')}>Settings</button>
       </header>
 
@@ -189,10 +189,10 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
   )
 }
 
-function StatusPill({ m }: { m: MachineState }) {
+function StatusPill({ m, name }: { m: MachineState; name?: string }) {
   const s = !m.connected ? 'Offline' : m.status.split(':')[0]
   const cls = !m.connected ? 'off' : s === 'Idle' ? 'idle' : s === 'Run' || s === 'Jog' || s === 'Home' ? 'run' : s === 'Hold' ? 'hold' : 'alarm'
-  return <span className={`pill ${cls}`}><i />{s}{m.connected && <span className="muted"> · {m.port}</span>}</span>
+  return <span className={`pill ${cls}`}><i />{s}{m.connected && <span className="muted"> · {name || m.port}</span>}</span>
 }
 
 function fmtTime(s: number) {
