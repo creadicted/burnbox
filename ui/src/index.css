@@ -211,6 +211,13 @@ footer.app-version { text-align: center; padding: 16px 0; }
 .settings-body h2 { margin: 0 0 12px; font-size: 18px; }
 .form { display: grid; gap: 12px; max-width: 420px; }
 .form label { display: grid; gap: 4px; }
+.form label.check, .form label.inline { display: flex; align-items: center; gap: 8px; }
+.form h3 { margin: 18px 0 0; font-size: 14px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.form h3:first-of-type { margin-top: 0; }
+.form textarea { resize: vertical; }
+.checklist { display: grid; gap: 2px; margin: 8px 0; }
+.checklist label.check { margin: 0; padding: 6px 8px; border-radius: 6px; background: rgba(255,255,255,.04); }
+.confirm .checklist { margin: 10px 0 12px; }
 .form p { margin: -6px 0 0; }
 @media (max-width: 700px) { .settings-body { grid-template-columns: 1fr; } .settings-menu { grid-auto-flow: column; } }
 .bed .hit { fill: none; stroke: transparent; pointer-events: stroke; vector-effect: non-scaling-stroke; }

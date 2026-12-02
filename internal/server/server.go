@@ -493,7 +493,7 @@ func (s *Server) frame(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err)
 		return
 	}
-	s.run(w, "frame", "Frame", s.toMachine(s.laps(s.traceRect(b.MinX, b.MinY, b.MaxX, b.MaxY))))
+	s.run(w, "frame", "Frame", s.toMachine(s.traceRect(b.MinX, b.MinY, b.MaxX, b.MaxY)))
 }
 
 // zone traces a user-drawn rectangle with the frame settings so the operator
@@ -514,7 +514,7 @@ func (s *Server) zone(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, fmt.Errorf("zone must be inside the bed (%.0f × %.0f mm)", bw, bh))
 		return
 	}
-	s.run(w, "frame", "Zone", s.toMachine(s.laps(s.traceRect(z.X, z.Y, z.X+z.W, z.Y+z.H))))
+	s.run(w, "frame", "Zone", s.toMachine(s.traceRect(z.X, z.Y, z.X+z.W, z.Y+z.H)))
 }
 
 // requireHomed refuses moves in absolute bed coordinates until the laser has
@@ -528,34 +528,27 @@ func (s *Server) requireHomed() error {
 	return nil
 }
 
-// laps repeats an outline trace when continuous framing is on. The trace starts
-// and ends at the same corner, so the repeats chain; only the first needs the
-// setup lines.
-func (s *Server) laps(trace []string) []string {
-	if !s.config().FrameContinuous || len(trace) < 5 {
-		return trace
-	}
-	out := append([]string{}, trace...)
-	for i := 1; i < frameLaps; i++ {
-		out = append(out, trace[3:]...)
-	}
-	return out
-}
-
 func (s *Server) traceRect(minX, minY, maxX, maxY float64) []string {
 	f := s.config().Frame
 	pr := s.preset()
 	n := gcode.Num
 	pts := [][2]float64{{minX, minY}, {maxX, minY}, {maxX, maxY}, {minX, maxY}, {minX, minY}}
+	laps := 1
+	if s.config().FrameContinuous {
+		laps = frameLaps
+	}
 	lines := []string{"G21", "G90", "M5", "G0 X" + n(minX) + " Y" + n(minY)}
 	move := "G0"
 	if f.Power > 0 {
-		// Constant power (M3) so the dot is visible even when moving slowly.
-		lines = append(lines, "M3 S"+n(f.Power/100*pr.MaxS), "G1 F"+n(f.Speed))
+		// Dynamic power (M4): the laser is only on while the head moves, so it
+		// can never sit still firing (the controller raises a fire alert for that).
+		lines = append(lines, "G1 F"+n(f.Speed), "M4 S"+n(f.Power/100*pr.MaxS))
 		move = "G1"
 	}
-	for _, p := range pts[1:] {
-		lines = append(lines, move+" X"+n(p[0])+" Y"+n(p[1]))
+	for range laps {
+		for _, p := range pts[1:] {
+			lines = append(lines, move+" X"+n(p[0])+" Y"+n(p[1]))
+		}
 	}
 	return append(lines, "M5", "S0")
 }

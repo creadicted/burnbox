@@ -151,12 +151,14 @@ export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
                 {checklist.length ? (
                   <>
                     <p><b>Before you start</b></p>
+                    <div className="checklist">
                     {checklist.map((it, i) => (
                       <label key={i} className="check">
                         <input type="checkbox" checked={!!ticked[i]} onChange={(e) => setTicked({ ...ticked, [i]: e.target.checked })} />
                         {it}
                       </label>
                     ))}
+                    </div>
                   </>
                 ) : (
                   <p><b>Ready to fire?</b> Lid closed, air assist on, material flat, and someone can reach the power switch or smart plug.</p>
