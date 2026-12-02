@@ -34,7 +34,8 @@ PI ?= burnbox
 # First-time install: binary, config (only if missing), ffmpeg, systemd unit.
 deploy: pi
 	scp burnbox-linux-arm64 $(PI):/tmp/burnbox
-	scp deploy/burnbox.service burnbox.json $(PI):/tmp/
+	scp deploy/burnbox.service $(PI):/tmp/
+	scp burnbox.example.json $(PI):/tmp/burnbox.json
 	ssh -t $(PI) 'set -e; \
 		sudo mkdir -p /opt/burnbox; \
 		sudo mv /tmp/burnbox /opt/burnbox/burnbox; \

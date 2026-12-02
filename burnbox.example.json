@@ -1,0 +1,35 @@
+{
+  "listen": ":8080",
+  "serialPort": "",
+  "baud": 115200,
+  "bedWidth": 300,
+  "bedHeight": 190,
+  "camera": {},
+  "frame": {
+    "power": 1,
+    "speed": 3000
+  },
+  "preset": {
+    "name": "Plywood 3 mm",
+    "cut": {
+      "power": 100,
+      "speed": 300,
+      "passes": 2
+    },
+    "score": {
+      "power": 30,
+      "speed": 1500,
+      "passes": 1
+    },
+    "engrave": {
+      "power": 35,
+      "speed": 3000,
+      "passes": 1
+    },
+    "lineInterval": 0.1,
+    "overscan": 3,
+    "airAssist": true,
+    "maxS": 1000,
+    "travelSpeed": 6000
+  }
+}
