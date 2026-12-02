@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.0.5]
+
+- Material settings moved out of the setup wizard (now Laser and Camera only) into a collapsible Material card in the app, saved on its own.
+
 ## [0.0.4]
 
 - Camera step hides the Raspberry Pi's built-in codec/ISP video nodes (bcm2835-*), with a Show button to list them anyway.

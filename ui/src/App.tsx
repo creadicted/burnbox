@@ -43,7 +43,7 @@ export default function App() {
   return (
     <>
       {!online && <div className="banner danger">Lost the connection to Burnbox. Retrying…</div>}
-      <Workspace cfg={cfg} machine={state} onSettings={() => setSetup(true)} />
+      <Workspace cfg={cfg} machine={state} onSettings={() => setSetup(true)} onCfg={setCfg} />
       <Version />
     </>
   )

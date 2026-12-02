@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type ConfigResponse, type Job, type MachineState, type Point } from './api'
+import { MaterialCard } from './Material'
 import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ParsedSvg } from './importers'
 
-type Props = { cfg: ConfigResponse; machine: MachineState; onSettings: () => void }
+type Props = { cfg: ConfigResponse; machine: MachineState; onSettings: () => void; onCfg: (c: ConfigResponse) => void }
 
 type Pending =
   | { kind: 'svg'; svg: ParsedSvg; ops: Record<string, 'cut' | 'engrave' | 'skip'> }
   | { kind: 'image'; file: File; img: HTMLImageElement; widthMM: number; invert: boolean; threshold: number; dither: boolean }
 
-export function Workspace({ cfg, machine, onSettings }: Props) {
+export function Workspace({ cfg, machine, onSettings, onCfg }: Props) {
   const [job, setJob] = useState<Job | null>(null)
   const [preview, setPreview] = useState<string | null>(() => localStorage.getItem('burnbox.preview'))
   const [pending, setPending] = useState<Pending | null>(null)
@@ -138,6 +139,7 @@ export function Workspace({ cfg, machine, onSettings }: Props) {
             )}
           </div>
 
+          <MaterialCard key={JSON.stringify(cfg.config.preset)} cfg={cfg} disabled={running} onSaved={onCfg} />
           <MachineCard m={machine} act={act} disabled={running} />
           <Camera cfg={cfg} />
         </aside>

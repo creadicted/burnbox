@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type CameraDevice, type Config, type ConfigResponse, type MachineState, type Op, type PortInfo } from './api'
+import { api, type CameraDevice, type Config, type ConfigResponse, type MachineState, type PortInfo } from './api'
 
 type Props = { cfg: ConfigResponse; machine: MachineState; onDone: (c: ConfigResponse) => void; onCancel?: () => void }
 
-const STEPS = ['Laser', 'Camera', 'Material'] as const
+const STEPS = ['Laser', 'Camera'] as const
 
 export function Setup({ cfg, machine, onDone, onCancel }: Props) {
   const [step, setStep] = useState(0)
@@ -41,7 +41,6 @@ export function Setup({ cfg, machine, onDone, onCancel }: Props) {
       <section className="card setup-body">
         {step === 0 && <LaserStep draft={draft} setDraft={setDraft} machine={machine} />}
         {step === 1 && <CameraStep draft={draft} setDraft={setDraft} />}
-        {step === 2 && <MaterialStep draft={draft} setDraft={setDraft} />}
       </section>
       {error && <p className="error">{error}</p>}
       <footer className="setup-foot">
@@ -282,54 +281,5 @@ function CameraStep({ draft, setDraft }: StepProps) {
       )}
     </div>
     </div>
-  )
-}
-
-function MaterialStep({ draft, setDraft }: StepProps) {
-  const p = draft.preset
-  const setOp = (k: 'cut' | 'score' | 'engrave', op: Op) => setDraft({ ...draft, preset: { ...p, [k]: op } })
-  return (
-    <div>
-      <p className="hint">
-        One material, one set of settings. These are starting values for 3 mm plywood on a 20 W diode. Run a small test
-        cut once and adjust; after that you shouldn't need to touch them.
-      </p>
-      <label>
-        Material name
-        <input value={p.name} onChange={(e) => setDraft({ ...draft, preset: { ...p, name: e.target.value } })} />
-      </label>
-      <table className="ops">
-        <thead>
-          <tr><th /><th>Power %</th><th>Speed mm/min</th><th>Passes</th></tr>
-        </thead>
-        <tbody>
-          <OpRow label="Cut" sub="red lines in SVGs" op={p.cut} set={(o) => setOp('cut', o)} />
-          <OpRow label="Engrave lines" sub="other SVG lines" op={p.score} set={(o) => setOp('score', o)} />
-          <OpRow label="Engrave image" sub="photos, PNG, JPG" op={p.engrave} set={(o) => setOp('engrave', o)} />
-        </tbody>
-      </table>
-      <div className="grid2">
-        <label className="check">
-          <input type="checkbox" checked={p.airAssist} onChange={(e) => setDraft({ ...draft, preset: { ...p, airAssist: e.target.checked } })} />
-          Air assist on during jobs (M8)
-        </label>
-        <label>
-          Frame laser power %
-          <input type="number" min={0} max={5} step={0.5} value={draft.frame.power}
-            onChange={(e) => setDraft({ ...draft, frame: { ...draft.frame, power: +e.target.value } })} />
-        </label>
-      </div>
-    </div>
-  )
-}
-
-function OpRow({ label, sub, op, set }: { label: string; sub: string; op: Op; set: (o: Op) => void }) {
-  return (
-    <tr>
-      <td><b>{label}</b><div className="muted small">{sub}</div></td>
-      <td><input type="number" min={0} max={100} value={op.power} onChange={(e) => set({ ...op, power: +e.target.value })} /></td>
-      <td><input type="number" min={10} max={20000} step={50} value={op.speed} onChange={(e) => set({ ...op, speed: +e.target.value })} /></td>
-      <td><input type="number" min={1} max={20} value={op.passes} onChange={(e) => set({ ...op, passes: +e.target.value })} /></td>
-    </tr>
   )
 }

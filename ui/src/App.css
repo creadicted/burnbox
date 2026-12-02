@@ -1,0 +1,4 @@
+
+.material summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; }
+.material[open] summary { margin-bottom: 8px; }
+.material .ops input { width: 72px; }
