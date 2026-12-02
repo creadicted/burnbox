@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.0.6]
+
+- Settings: own screen with a menu on the left (Laser, Camera, Units & Grid) and one Save; the setup wizard is now only the first-run flow (Laser, Camera).
+- Laser model setting (10 W: 300 × 210 mm, 20 W: 300 × 190 mm) with a warning when the controller reports a different work area.
+- Auto-home option: home once after the laser connects (needs `$22=1`).
+- Units & Grid settings: speed units (mm/min or mm/s, display only), grid contrast, grid space, grid snap distance, click selection tolerance and object snap distance (px).
+- Zone tool in a new tools sidebar: drag a zone on the bed and Run zone traces its edges (replaces Start while a zone is placed).
+- Zone, Frame and Start require homing first when homing is enabled, so moves never run relative to an unknown head position.
+- Camera view: hover pause button (centered) with a paused badge in the corner.
+- Version moved from the footer to the header; bed view marks the front-left home corner and the front edge.
+
 ## [0.0.5]
 
 - Material settings moved out of the setup wizard (now Laser and Camera only) into a collapsible Material card in the app, saved on its own.
