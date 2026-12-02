@@ -12,13 +12,13 @@ const STEPS: { id: Step; label: string; icon: ReactNode }[] = [
 ]
 
 type Props = {
-  cfg: ConfigResponse; machine: MachineState; step: Step; scheme: Scheme
+  cfg: ConfigResponse; machine: MachineState; step: Step; stepsEnabled: boolean; onStep: (s: Step) => void; scheme: Scheme
   moving: boolean; pct: number
   onMaterial: () => void; onEditMaterial: () => void; onMachine: () => void; onGuide: () => void; onScheme: () => void
   onStop: () => void; onReconnect: () => void
 }
 
-export function TopBar({ cfg, machine, step, scheme, moving, pct, onMaterial, onEditMaterial, onMachine, onGuide, onScheme, onStop, onReconnect }: Props) {
+export function TopBar({ cfg, machine, step, stepsEnabled, onStep, scheme, moving, pct, onMaterial, onEditMaterial, onMachine, onGuide, onScheme, onStop, onReconnect }: Props) {
   const prog = machine.program
   const paused = !!prog?.paused
   const alarm = !!machine.alarm
@@ -41,7 +41,8 @@ export function TopBar({ cfg, machine, step, scheme, moving, pct, onMaterial, on
       <ol className="steps" aria-label="Steps">
         {STEPS.map((s, i) => (
           <li key={s.id} aria-current={step === s.id ? 'step' : undefined} className={cx(step === s.id && 'on', STEPS.findIndex((x) => x.id === step) > i && 'did')}>
-            {i > 0 && <i />}<span>{s.icon}{s.label}</span>
+            {i > 0 && <i />}
+            <button type="button" disabled={s.id !== 'place' && !stepsEnabled && step !== s.id} onClick={() => onStep(s.id)}>{s.icon}{s.label}</button>
           </li>
         ))}
       </ol>

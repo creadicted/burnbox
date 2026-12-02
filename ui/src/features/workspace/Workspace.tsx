@@ -101,7 +101,10 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const burning = kind === 'job'
   const burnFrac = burning ? pct / 100 : result ? (result.error ? result.pct / 100 : 1) : null
   const info = useMemo(() => burnInfo(job, cfg.preset, burnFrac ?? 0), [job, cfg.preset, burnFrac])
-  const step: Step = burning || result ? 'burn' : kind === 'frame' ? 'frame' : 'place'
+  const [userStep, setUserStep] = useState<Step>('place')
+  const ready = !!job && !job.problem
+  const step: Step = burning || result ? 'burn' : kind === 'frame' ? 'frame' : ready ? userStep : 'place'
+  const frozen = step !== 'place'
 
   // ---- job editing ----
   const pushHistory = (e: HistoryEntry) => setHistory((h) => [...h.slice(-29), e])
@@ -152,7 +155,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
 
   const undo = () => act(async () => {
     const e = history[history.length - 1]
-    if (!e || !job || running) return
+    if (!e || !job || running || frozen) return
     setHistory((h) => h.slice(0, -1))
     if (e.design) {
       full.current = e.design
@@ -168,7 +171,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const clearJob = () => act(async () => {
     await api.clearJob()
     setJob(null); setZone(null); setHistory([]); full.current = null; image.current = null
-    resetPreview(); dismiss()
+    resetPreview(); dismiss(); setUserStep('place')
   })
 
   // ---- files ----
@@ -192,7 +195,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
     } catch (e) { notify((e as Error).message, true) }
   }
   const afterLoad = (d: Design | null, imp: ImageImport | null = null) => {
-    full.current = d; image.current = imp; setHistory([]); setZone(null); dismiss(); setTab('job')
+    full.current = d; image.current = imp; setHistory([]); setZone(null); dismiss(); setTab('job'); setUserStep('place')
   }
   const loadPending = async () => {
     if (!pending) return
@@ -219,6 +222,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const reconnect = () => act(() => api.connect(cfg.config.serialPort, cfg.config.baud || 115200))
   const openGuide = (t: GuideTab = 'basics', setting?: string) => { setGuideTab(t); setGuideSetting(setting); setSheet('guide'); setMatOpen(false) }
 
+  const goStep = (s: Step) => { if (running) return; if (result) dismiss(); setUserStep(s) }
   const chooseTool = (t: Tool) => { setTool(t); if (t === 'move') setTab('laser') }
   const goTo = (p: Point) => {
     if (!laser.canMove) { notify(!machine.connected ? 'The laser is offline.' : laser.needHome ? 'Home the laser first: its position is unknown.' : 'The laser is busy or in alarm.', true); return }
@@ -255,7 +259,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const head = laser.pos
   return (
     <div className="app">
-      <TopBar cfg={cfg} machine={machine} step={step} scheme={scheme} moving={moving} pct={pct}
+      <TopBar cfg={cfg} machine={machine} step={step} stepsEnabled={ready && !running} onStep={goStep} scheme={scheme} moving={moving} pct={pct}
         onMaterial={() => setMatOpen((o) => !o)} onEditMaterial={() => { setMatOpen(false); setEditMat(undefined); setSheet('material') }} onMachine={() => { setMatOpen(false); setSheet('machine') }} onGuide={() => openGuide()}
         onScheme={toggleScheme} onStop={stop} onReconnect={reconnect} />
       {cfg.warnings.map((w) => <Banner key={w} tone="warn">{w}</Banner>)}
@@ -271,7 +275,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
 
       <main className="main">
         <section className="stage">
-          <Bed cfg={cfg} job={job} preview={preview} machine={machine} locked={running} tool={tool} view={view}
+          <Bed cfg={cfg} job={job} preview={preview} machine={machine} locked={running} frozen={frozen} tool={tool} view={view}
             burn={burnFrac !== null ? info.burn : null} zone={zone} onZone={setZone} canResize={canResize}
             fitKey={fitKey} onZoom={setZoom} onGoTo={goTo} cameraSrc={cameraSrc}
             onMove={(p) => moveJob(p)} onResize={resizeJob} onFile={openFile} />
@@ -279,7 +283,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
             camera={view.camera} cameraAvailable={!!cameraSrc} onCamera={() => setView({ camera: !view.camera })}
             material={view.material} onMaterial={() => setView({ material: !view.material })}
             grid={view.grid} onGrid={() => setView({ grid: !view.grid })}
-            onOpen={() => input.current?.click()} canUndo={history.length > 0 && !running} onUndo={undo} />
+            onOpen={() => input.current?.click()} canUndo={history.length > 0 && !running && !frozen} onUndo={undo} />
           <div className="zoom">
             <span className="chip static mono" title="Zoom (mouse wheel)">{zoom} %</span>
             <button type="button" className="chip" onClick={() => setFitKey((k) => k + 1)}><IconMaximize size={14} />Fit bed</button>
@@ -296,10 +300,10 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
           )}
         </section>
 
-        <Inspector cfg={cfg} machine={machine} job={job} preview={preview} tab={tab} onTab={setTab} running={running} canResize={canResize}
+        <Inspector cfg={cfg} machine={machine} job={job} preview={preview} tab={tab} onTab={setTab} running={running || frozen} canResize={canResize}
           laser={laser} act={act} onOpen={() => input.current?.click()} onClear={clearJob}
           onMove={(p) => moveJob(p)} onWidth={setWidth} onOps={setOps} onGuide={() => openGuide('basics', 'Power')}>
-          <RunBar cfg={cfg} machine={machine} job={job} checks={checks} defaultChecks={checks === DEFAULT_CHECKS} ticked={ticked} onTick={(i) => setTicked((t) => ({ ...t, [i]: !t[i] }))}
+          <RunBar step={step} onStep={goStep} cfg={cfg} machine={machine} job={job} checks={checks} defaultChecks={checks === DEFAULT_CHECKS} ticked={ticked} onTick={(i) => setTicked((t) => ({ ...t, [i]: !t[i] }))}
             info={info} pct={pct} result={result} zoneReady={tool === 'zone' && !!zone} canRun={canRun} canMove={canMove} needHome={laser.needHome}
             onFrame={() => act(api.frame)} onZone={() => zone && act(() => api.zone(zone))} onStart={() => act(api.start)}
             onPause={() => act(api.pause)} onResume={() => act(api.resume)} onStop={stop} onHome={() => act(api.home)}

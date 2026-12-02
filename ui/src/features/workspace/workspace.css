@@ -6,10 +6,10 @@
 .logo svg { width: 22px; height: 22px; }
 .steps { display: flex; align-items: center; gap: 2px; margin: 0 0 0 14px; padding: 0; list-style: none; color: var(--muted); font-size: 13px; }
 .steps li { display: flex; align-items: center; gap: 2px; }
-.steps li span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 6px; white-space: nowrap; }
-.steps li.on span { color: var(--ink); background: var(--control); }
+.steps li button { border: 0; background: none; color: inherit; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 6px; white-space: nowrap; }
+.steps li.on button { color: var(--ink); background: var(--control); }
 .steps li.on svg { color: var(--laser); }
-.steps li.did span { color: var(--ink); }
+.steps li.did button { color: var(--ink); }
 .steps i { width: 14px; height: 1px; background: var(--line); }
 .chip { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: var(--r-control); border: 1px solid var(--line); background: var(--raised); white-space: nowrap; font-size: 13px; }
 .chip b { font-weight: 500; }
@@ -216,3 +216,8 @@ rect.pick { fill: none; stroke: #fff; stroke-width: 2; vector-effect: non-scalin
 .inspect-pop dt { color: var(--muted); }
 .inspect-pop dd { margin: 0; text-align: right; }
 .inspect-pop p { margin: 8px 0 0; color: var(--muted); line-height: 1.4; }
+
+.steps li button:hover:not(:disabled) { color: var(--ink); }
+.steps li button:disabled { opacity: .45; cursor: not-allowed; }
+.steps-hint { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+.acts.stack { grid-template-columns: 1fr; }

@@ -14,7 +14,7 @@ const clampN = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), 
 
 type Props = {
   cfg: ConfigResponse; job: Job | null; preview: string | null; machine: MachineState
-  locked: boolean; tool: Tool; view: BedView; burn: Burn | null
+  locked: boolean; /** Placed and checked: the job can't be moved or scaled any more. */ frozen: boolean; tool: Tool; view: BedView; burn: Burn | null
   zone: Zone | null; onZone: (z: Zone | null) => void
   canResize: boolean
   /** Bump to refit the whole bed into view. */
@@ -31,7 +31,7 @@ type Props = {
 }
 
 export function Bed(props: Props) {
-  const { cfg, job, preview, machine, locked, tool, view, burn, zone, onZone, canResize, fitKey, onZoom, onGoTo, cameraSrc, onMove, onResize, onFile } = props
+  const { cfg, job, preview, machine, locked, frozen, tool, view, burn, zone, onZone, canResize, fitKey, onZoom, onGoTo, cameraSrc, onMove, onResize, onFile } = props
   const W = cfg.bedWidth, H = cfg.bedHeight
   const prefs = prefsOf(cfg.config)
   const wrap = useRef<HTMLDivElement>(null)
@@ -146,7 +146,7 @@ export function Bed(props: Props) {
   const nudge = useRef<(e: KeyboardEvent) => void>(() => {})
   nudge.current = (e) => {
     const t = e.target as HTMLElement | null
-    if (locked || tool !== 'select' || !hasJob || e.altKey || e.metaKey) return
+    if (locked || frozen || tool !== 'select' || !hasJob || e.altKey || e.metaKey) return
     if (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return
     const dir = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, number[]>)[e.key]
     if (!dir) return
@@ -202,7 +202,7 @@ export function Bed(props: Props) {
     }
     const t = e.target as Element
     const handle = t.getAttribute?.('data-corner')
-    if (handle && hasJob && canResize && !locked) {
+    if (handle && hasJob && canResize && !locked && !frozen) {
       el.setPointerCapture(e.pointerId)
       const bw = b!.maxX - b!.minX, bh = b!.maxY - b!.minY
       const ax = handle.includes('l') ? b!.maxX + off.x : b!.minX + off.x
@@ -210,7 +210,7 @@ export function Bed(props: Props) {
       setRs({ anchor: { x: ax, y: ay }, w0: bw, h0: bh, k: 1 })
       return
     }
-    if (t.closest?.('.job') && tool === 'select' && !locked) {
+    if (t.closest?.('.job') && tool === 'select' && !locked && !frozen) {
       el.setPointerCapture(e.pointerId)
       setDrag({ start: toBed(e), from: off })
     }
@@ -319,7 +319,7 @@ export function Bed(props: Props) {
 
           {hasJob && (
             <g transform={jobTf}>
-              <g className={`job ${locked || tool !== 'select' ? '' : 'movable'}`}>
+              <g className={`job ${locked || frozen || tool !== 'select' ? '' : 'movable'}`}>
                 <rect className="hit" x={jx} y={H - jy - (b!.maxY - b!.minY)} width={b!.maxX - b!.minX} height={b!.maxY - b!.minY} />
                 {raster && (preview ? (
                   <image href={preview} x={raster.x + off.x} y={H - off.y - raster.y - raster.height * raster.pixelSize}
@@ -369,7 +369,7 @@ export function Bed(props: Props) {
         {selected && (
           <g className="selection">
             <rect x={sx(jl)} y={sy(jb + jh)} width={jw * c.s} height={jh * c.s} className="sel-box" />
-            {canResize && !locked && (['tl', 'tr', 'bl', 'br'] as const).map((h) => {
+            {canResize && !locked && !frozen && (['tl', 'tr', 'bl', 'br'] as const).map((h) => {
               const hx = sx(h.includes('l') ? jl : jl + jw), hy = sy(h.includes('b') ? jb : jb + jh)
               return <rect key={h} data-corner={h} x={hx - 4} y={hy - 4} width={8} height={8} className="handle" />
             })}
