@@ -3,16 +3,20 @@ import { api, type Config, type ConfigResponse, type MachineState, type UIPrefs 
 import { prefsOf } from './prefs'
 import { CameraStep, LaserStep } from './Setup'
 
-const SECTIONS = ['Laser', 'Camera', 'Units & Grid'] as const
-type Section = (typeof SECTIONS)[number]
+// Device settings describe the hardware (laser, camera); Settings are
+// preferences of the app itself.
+const DEVICE = ['Laser', 'Camera'] as const
+const APP = ['Units & Grid'] as const
+type Section = (typeof DEVICE)[number] | (typeof APP)[number]
 
 // Settings for an already set-up laser: a menu on the left, the selected
 // section on the right, one Save for everything. The first-run wizard lives
 // in Setup.tsx and only covers what is needed to get going.
-export function Settings({ cfg, machine, onDone, onCancel }: {
-  cfg: ConfigResponse; machine: MachineState; onDone: (c: ConfigResponse) => void; onCancel: () => void
+export function Settings({ kind, cfg, machine, onDone, onCancel }: {
+  kind: 'device' | 'app'; cfg: ConfigResponse; machine: MachineState; onDone: (c: ConfigResponse) => void; onCancel: () => void
 }) {
-  const [section, setSection] = useState<Section>('Laser')
+  const sections: readonly Section[] = kind === 'device' ? DEVICE : APP
+  const [section, setSection] = useState<Section>(sections[0])
   const [draft, setDraft] = useState<Config>(cfg.config)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -29,17 +33,17 @@ export function Settings({ cfg, machine, onDone, onCancel }: {
   return (
     <div className="settings">
       <header className="setup-head">
-        <h1>Settings</h1>
+        <h1>{kind === 'device' ? 'Device settings' : 'Settings'}</h1>
         <span className="grow" />
         <button className="ghost" onClick={onCancel}>{dirty ? 'Discard' : 'Close'}</button>
         <button className="primary" disabled={!dirty || saving || !draft.serialPort} onClick={save}>{saving ? 'Saving…' : 'Save'}</button>
       </header>
       <div className="settings-body">
         <nav className="settings-menu card">
-          {SECTIONS.map((s) => (
+          {sections.map((s) => (
             <button key={s} className={s === section ? 'on' : ''} onClick={() => setSection(s)}>{s}</button>
           ))}
-          <p className="muted small">Material settings are in the Material card next to the bed.</p>
+          {kind === 'app' && <p className="muted small">Material settings are in the Material card next to the bed.</p>}
         </nav>
         <section className="card setup-body">
           <h2>{section}</h2>

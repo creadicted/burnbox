@@ -5,13 +5,13 @@ import { Version } from './Version'
 import { MaterialCard } from './Material'
 import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ParsedSvg } from './importers'
 
-type Props = { cfg: ConfigResponse; machine: MachineState; onSettings: () => void; onCfg: (c: ConfigResponse) => void }
+type Props = { cfg: ConfigResponse; machine: MachineState; onScreen: (s: 'device' | 'app') => void; onCfg: (c: ConfigResponse) => void }
 
 type Pending =
   | { kind: 'svg'; svg: ParsedSvg; ops: Record<string, 'cut' | 'engrave' | 'skip'> }
   | { kind: 'image'; file: File; img: HTMLImageElement; widthMM: number; invert: boolean; threshold: number; dither: boolean }
 
-export function Workspace({ cfg, machine, onSettings, onCfg }: Props) {
+export function Workspace({ cfg, machine, onScreen, onCfg }: Props) {
   const [job, setJob] = useState<Job | null>(null)
   const [preview, setPreview] = useState<string | null>(() => localStorage.getItem('burnbox.preview'))
   const [pending, setPending] = useState<Pending | null>(null)
@@ -86,7 +86,8 @@ export function Workspace({ cfg, machine, onSettings, onCfg }: Props) {
         <span className="grow" />
         <Version />
         <span className="muted small">{cfg.preset.name}</span>
-        <button className="ghost small" onClick={onSettings}>Settings</button>
+        <button className="ghost small" onClick={() => onScreen('device')}>Device settings</button>
+        <button className="ghost small" onClick={() => onScreen('app')}>Settings</button>
       </header>
 
       {cfg.warnings.map((w) => <div key={w} className="banner warn">{w}</div>)}

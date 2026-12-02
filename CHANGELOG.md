@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The current version is 
 
 ## [0.0.6]
 
-- Settings: own screen with a menu on the left (Laser, Camera, Units & Grid) and one Save; the setup wizard is now only the first-run flow (Laser, Camera).
+- Device settings (Laser, Camera) and Settings (Units & Grid) are separate screens, each with a menu on the left and one Save; the setup wizard is now only the first-run flow (Laser, Camera).
 - Laser model setting (10 W: 300 × 210 mm, 20 W: 300 × 190 mm) with a warning when the controller reports a different work area.
 - Auto-home option: home once after the laser connects (needs `$22=1`).
 - Units & Grid settings: speed units (mm/min or mm/s, display only), grid contrast, grid space, grid snap distance, click selection tolerance and object snap distance (px).

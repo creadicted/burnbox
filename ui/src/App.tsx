@@ -9,17 +9,17 @@ import { Workspace } from './Workspace'
 export default function App() {
   const { state, online } = useMachine()
   const [cfg, setCfg] = useState<ConfigResponse | null>(null)
-  const [settings, setSettings] = useState(false)
+  const [screen, setScreen] = useState<'device' | 'app' | null>(null)
 
   // Bed size and max power come from the controller once it is connected.
   useEffect(() => { api.config().then(setCfg).catch(() => {}) }, [state.connected, state.settings?.$130, state.settings?.$32])
 
   if (!cfg) return <div className="center muted">{online ? 'Loading…' : 'Connecting to Burnbox…'}</div>
-  if (!cfg.setUp || settings)
+  if (!cfg.setUp || screen)
     return (
       <>
         {cfg.setUp ? (
-          <Settings cfg={cfg} machine={state} onDone={(c) => { setCfg(c); setSettings(false) }} onCancel={() => setSettings(false)} />
+          <Settings kind={screen ?? 'app'} cfg={cfg} machine={state} onDone={(c) => { setCfg(c); setScreen(null) }} onCancel={() => setScreen(null)} />
         ) : (
           <Setup cfg={cfg} machine={state} onDone={setCfg} />
         )}
@@ -29,7 +29,7 @@ export default function App() {
   return (
     <>
       {!online && <div className="banner danger">Lost the connection to Burnbox. Retrying…</div>}
-      <Workspace cfg={cfg} machine={state} onSettings={() => setSettings(true)} onCfg={setCfg} />
+      <Workspace cfg={cfg} machine={state} onScreen={setScreen} onCfg={setCfg} />
     </>
   )
 }
