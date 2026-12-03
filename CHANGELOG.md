@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.1.2]
+
+- Playwright e2e setup in `e2e/` (runs against `-sim`, 1440x860) that saves documentation screenshots to `docs/public/screenshots/`; `make e2e`. Tests cover place, frame, burn (pause, done), operations, material picker, Machine, Materials, guide and the Workshop scheme: 14 screenshots.
+- Documentation site in `docs/` (VitePress) using those screenshots; `make docs`, `make docs-dev`. `.github/workflows/docs.yml` runs the tests on PRs and deploys to GitHub Pages from `main` (set Pages source to GitHub Actions once).
+
 ## [0.1.0]
 
 - UI redesign from the handoff in `ref/`: one workspace (top bar with Place, Frame, Burn steps, material and machine chips, tool bar, bed, inspector with run bar, status bar), night scheme by default and a light Workshop scheme (`bb-scheme`), new design tokens, Geist type, numbers in mono.

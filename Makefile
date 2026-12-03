@@ -1,5 +1,5 @@
 # Build the web UI, then a single binary with the UI embedded.
-.PHONY: all ui build pi release dev storybook test deploy redeploy url
+.PHONY: all ui build pi release dev storybook test e2e docs docs-dev deploy redeploy url
 
 all: build
 
@@ -31,6 +31,17 @@ storybook:
 
 test:
 	go test ./internal/...
+
+# Playwright against the simulator; writes docs screenshots. Needs the UI built (make ui).
+e2e:
+	cd e2e && npm ci && npx playwright install chromium && npx playwright test
+
+# Documentation site (VitePress). `make docs` runs e2e first so the screenshots are fresh.
+docs: e2e
+	cd docs && npm ci && npm run build
+
+docs-dev:
+	cd docs && npm install && npm run dev
 
 # Target Pi: an ssh host alias or user@host. Override with `make deploy PI=pi@host`.
 PI ?= burnbox

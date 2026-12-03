@@ -8,6 +8,7 @@ Burnbox is a web control app for an Ortur R2 (GRBL) laser: a Go backend (serial 
 
 - `make dev` — backend with simulated laser (`go run . -sim`, :8080) plus Vite hot reload (:5173, proxies `/api` to :8080). Use this to work without hardware.
 - `make test` — `go test ./internal/...` (only `internal/gcode` has tests). Single test: `go test ./internal/gcode -run TestName`.
+- `make e2e` — Playwright tests in `e2e/` against `-sim` (needs the UI built); they also write the documentation screenshots to `docs/public/screenshots/` (gitignored). `make docs` builds the VitePress site in `docs/`, `make docs-dev` previews it. Changing UI labels/aria text can break the tests; update both.
 - `make build` — `npm ci && npm run build` in `ui/`, then `go build -o burnbox .`.
 - `make storybook` — Storybook for the component library on :6006 (`npm run build-storybook` for a static build).
 - `cd ui && npm run lint` (oxlint); `npm run build` also type-checks (`tsc -b`).
