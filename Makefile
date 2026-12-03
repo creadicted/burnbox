@@ -1,5 +1,5 @@
 # Build the web UI, then a single binary with the UI embedded.
-.PHONY: all ui build pi release dev storybook test e2e docs docs-dev deploy redeploy url
+.PHONY: all ui build pi release dev storybook test dist e2e docs docs-dev deploy redeploy url
 
 all: build
 
@@ -16,6 +16,10 @@ release: ui
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o burnbox-windows-amd64.exe .
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o burnbox-linux-amd64 .
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o burnbox-linux-arm64 .
+
+# Archives and .deb packages in dist/ (what the release workflow publishes, minus the Windows installer).
+dist: ui
+	packaging/build-release.sh
 
 # Raspberry Pi 3/4/5 with a 64-bit OS. Use GOARCH=arm GOARM=7 for 32-bit.
 pi: ui

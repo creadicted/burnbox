@@ -1,0 +1,93 @@
+name: Release
+
+# Push a tag that matches VERSION (e.g. v0.2.0) to publish a GitHub Release with
+# archives, .deb packages, a Windows installer and SHA256SUMS.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag must match VERSION
+        run: |
+          [ "${GITHUB_REF_NAME}" = "v$(tr -d '[:space:]' < VERSION)" ] || { echo "Tag ${GITHUB_REF_NAME} does not match VERSION $(cat VERSION)"; exit 1; }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: cd ui && npm ci && npm run build
+      - run: go test ./internal/...
+      - run: packaging/build-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-binary
+          path: dist/stage/burnbox-windows-amd64.exe
+
+  windows-installer:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-binary
+          path: dist/stage
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=$v" packaging\windows\burnbox.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/*-setup.exe
+
+  publish:
+    needs: [build, windows-installer]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Checksums and release notes
+        run: |
+          rm -f assets/burnbox-windows-amd64.exe
+          (cd assets && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Release $v" > notes.md
+          cat >> notes.md <<NOTES
+
+          ### Install
+          - **Raspberry Pi / Debian / Ubuntu (64-bit):** \`curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install.sh | sudo sh\`
+          - **Windows:** run \`burnbox-$v-windows-amd64-setup.exe\`
+          - **macOS / other Linux:** unpack the matching archive and run \`burnbox\`
+          - Verify downloads with \`SHA256SUMS\`. Full instructions: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/install
+          NOTES
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" assets/* --title "Burnbox ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag

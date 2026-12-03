@@ -30,36 +30,40 @@ Jobs run engrave first, then cuts, with inner contours cut before outer ones so 
 don't drop before they're finished. Frame traces the outline with a faint dot; Stop is a
 feed hold followed by a soft reset, so the laser is off and position is kept.
 
-## Run it on a notebook
+## Install
 
-The simplest start: plug the R2 into your notebook with USB and run the binary for your
-system (`burnbox-darwin-arm64` for Apple Silicon Macs, `burnbox-windows-amd64.exe`,
-`burnbox-linux-amd64`). Open `http://localhost:8080`, or `http://<notebook-ip>:8080` from
-your phone. On macOS, allow it once in System Settings → Privacy & Security, or run
-`xattr -d com.apple.quarantine burnbox-darwin-arm64`. Windows may need the CH340 USB driver.
+Download the latest build from the [Releases page](https://github.com/creadicted/burnbox/releases); full instructions are in the [docs](https://creadicted.github.io/burnbox/install).
 
-USB camera streaming uses Linux video devices, so on macOS/Windows use a network camera
-URL for now.
+- **Raspberry Pi / Debian / Ubuntu (64-bit):** `curl -fsSL https://raw.githubusercontent.com/creadicted/burnbox/main/install.sh | sudo sh` installs the `.deb`, a systemd service (`burnbox`, config in `/var/lib/burnbox/burnbox.json`) and prints the URL.
+- **Windows:** run `burnbox-<version>-windows-amd64-setup.exe` (unsigned: SmartScreen → More info → Run anyway).
+- **macOS / other Linux:** unpack the archive and run `./burnbox`, then open `http://localhost:8080`. On macOS allow it once in System Settings → Privacy & Security, or `xattr -d com.apple.quarantine burnbox`.
 
-## Run it on a Raspberry Pi
+USB camera streaming uses Linux video devices, so on macOS/Windows use a network camera URL for now. Windows may need the CH340 USB driver.
+
+## Deploy a development build to a Pi
 
 ```sh
-make deploy                  # first time: build, install, enable the service
+make deploy                  # first time: build, install to /opt/burnbox, enable the service
 make redeploy                # later: build and swap just the binary
 ```
 
-Needs Go 1.24+ and Node 20+ on your computer, and ssh access to the Pi. The target
+Needs Go 1.24+ and Node 20+ on your computer, and ssh access to the Pi (user `pi`). The target
 defaults to the ssh host alias `burnbox`; use `make deploy PI=pi@raspberrypi.local` for
-another host. You'll be asked for the Pi's sudo password once.
+another host. You'll be asked for the Pi's sudo password once. This is separate from the
+`.deb` install above (different paths); don't use both on one Pi.
 
 `make deploy` copies the binary to `/opt/burnbox`, installs `ffmpeg` (for a USB camera),
 installs and enables the systemd unit from `deploy/burnbox.service`, and starts it. It
 only writes `burnbox.json` if there isn't one yet, so redeploys keep your settings.
 Both commands end by printing the URL; `make url` prints it again.
 
-Open that URL (e.g. `http://raspberrypi.local:8080`); the Machine sheet opens on first launch.
+## Release
 
-The config lives in `burnbox.json` next to the binary and is written when you save the Machine sheet.
+1. Bump `VERSION` and add the `CHANGELOG.md` entry (every PR does this).
+2. After merging, tag `main` with the same version: `git tag v$(cat VERSION) && git push origin v$(cat VERSION)`.
+3. `.github/workflows/release.yml` checks the tag against `VERSION`, runs the Go tests, builds archives (linux, macOS, Windows), `.deb` packages (arm64, amd64) and the Windows installer, writes `SHA256SUMS` and creates the GitHub Release with the changelog entry as notes.
+
+`make dist` builds everything except the Windows installer into `dist/` locally (packaging config in `packaging/`).
 
 ## Develop
 

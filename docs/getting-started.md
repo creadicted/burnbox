@@ -1,6 +1,6 @@
 # Getting started
 
-Burnbox is a single program that talks to the laser over USB and serves its control screen to any browser on your network.
+[Install it first](/install) on a Raspberry Pi, Windows, macOS or Linux. Burnbox is a single program that talks to the laser over USB and serves its control screen to any browser on your network.
 
 ::: tip No laser at hand?
 Start it with `-sim` (`go run . -sim`, or `make dev`) to use the built-in simulator. Every screenshot in this documentation was taken against it.

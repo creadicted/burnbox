@@ -8,9 +8,10 @@ export default defineConfig({
   cleanUrls: true,
   appearance: 'dark',
   themeConfig: {
-    nav: [{ text: 'Guide', link: '/getting-started' }, { text: 'GitHub', link: 'https://github.com/creadicted/burnbox' }],
+    nav: [{ text: 'Install', link: '/install' }, { text: 'Guide', link: '/getting-started' }, { text: 'GitHub', link: 'https://github.com/creadicted/burnbox' }],
     sidebar: [
       { text: 'Start', items: [
+        { text: 'Install', link: '/install' },
         { text: 'Getting started', link: '/getting-started' },
         { text: 'Safety', link: '/safety' },
       ] },

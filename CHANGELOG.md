@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.2.0]
+
+- Release pipeline: pushing a `v*` tag that matches `VERSION` runs `.github/workflows/release.yml`, which builds archives (Linux, macOS, Windows), Debian packages (arm64, amd64), a Windows installer (Inno Setup, `packaging/windows/burnbox.iss`) and `SHA256SUMS`, and publishes a GitHub Release with the changelog entry as notes. `make dist` builds the archives and `.deb` locally.
+- Debian package (`packaging/nfpm.yaml`): `/usr/bin/burnbox`, systemd service running as a `burnbox` user (groups `dialout`, `video`), config in `/var/lib/burnbox/burnbox.json` that survives upgrades and removal (deleted on `purge`).
+- `install.sh`: one-line install for Raspberry Pi OS / Debian / Ubuntu that downloads the latest release `.deb`, verifies its checksum and installs it (`BURNBOX_VERSION` pins a version).
+- Docs: new Install page (Raspberry Pi step by step, Windows, macOS/Linux); README restructured (Install, Deploy a development build, Release).
+
 ## [0.1.2]
 
 - Playwright e2e setup in `e2e/` (runs against `-sim`, 1440x860) that saves documentation screenshots to `docs/public/screenshots/`; `make e2e`. Tests cover place, frame, burn (pause, done), operations, material picker, Machine, Materials, guide and the Workshop scheme: 14 screenshots.
