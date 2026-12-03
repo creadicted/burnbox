@@ -1,5 +1,5 @@
 # Build the web UI, then a single binary with the UI embedded.
-.PHONY: all ui build pi release dev storybook test dist e2e docs docs-dev deploy redeploy url
+.PHONY: all ui build pi release dev storybook test dist e2e readme-shot docs docs-dev deploy redeploy url
 
 all: build
 
@@ -39,6 +39,10 @@ test:
 # Playwright against the simulator; writes docs screenshots. Needs the UI built (make ui).
 e2e:
 	cd e2e && npm ci && npx playwright install chromium && npx playwright test
+
+# Refresh the committed README header image (docs/assets/readme-header.png).
+readme-shot:
+	cd e2e && README_SHOT=1 npx playwright test tests/readme.spec.ts
 
 # Documentation site (VitePress). `make docs` runs e2e first so the screenshots are fresh.
 docs: e2e

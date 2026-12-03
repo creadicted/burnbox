@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.2.1]
+
+- README header screenshot, committed as `docs/assets/readme-header.png` (2x, night scheme, job centred on the bed). It is the only tracked screenshot; `make readme-shot` regenerates it through `e2e/tests/readme.spec.ts`, which is skipped in normal e2e runs so CI never rewrites it.
+
 ## [0.2.0]
 
 - Release pipeline: pushing a `v*` tag that matches `VERSION` runs `.github/workflows/release.yml`, which builds archives (Linux, macOS, Windows), Debian packages (arm64, amd64), a Windows installer (Inno Setup, `packaging/windows/burnbox.iss`) and `SHA256SUMS`, and publishes a GitHub Release with the changelog entry as notes. `make dist` builds the archives and `.deb` locally.
