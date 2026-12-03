@@ -12,6 +12,7 @@ Burnbox is a web control app for an Ortur R2 (GRBL) laser: a Go backend (serial 
 - `make build` — `npm ci && npm run build` in `ui/`, then `go build -o burnbox .`.
 - `make storybook` — Storybook for the component library on :6006 (`npm run build-storybook` for a static build).
 - `cd ui && npm run lint` (oxlint); `npm run build` also type-checks (`tsc -b`).
+- `make dist` — `packaging/build-release.sh`: archives and `.deb` packages in `dist/` (what `.github/workflows/release.yml` publishes on a `v*` tag matching `VERSION`, plus a Windows installer from `packaging/windows/burnbox.iss`). `install.sh` is the one-line Pi installer that downloads the release `.deb`. The `.deb` runs as user `burnbox` with config in `/var/lib/burnbox`, unlike `make deploy` (`/opt/burnbox`, user `pi`).
 - `make pi` / `make release` — cross-compile (CGO disabled) binaries; `make deploy PI=user@host` (first install) / `make redeploy` (binary only) push to a Pi over ssh.
 - Flags: `-config` (default `burnbox.json`), `-sim`, `-listen`.
 

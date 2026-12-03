@@ -1,0 +1,28 @@
+# Debian package for Raspberry Pi OS / Debian / Ubuntu. ARCH and VERSION come from the environment.
+name: burnbox
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: utils
+priority: optional
+maintainer: Burnbox <noreply@users.noreply.github.com>
+description: |
+  Web control for an Ortur R2 (GRBL) laser.
+  Serves the control screen on port 8080; configuration lives in /var/lib/burnbox.
+homepage: https://github.com/creadicted/burnbox
+recommends:
+  - ffmpeg   # USB camera streaming
+contents:
+  - src: dist/stage/burnbox-deb
+    dst: /usr/bin/burnbox
+    file_info: { mode: 0755 }
+  - src: packaging/deb/burnbox.service
+    dst: /lib/systemd/system/burnbox.service
+    file_info: { mode: 0644 }
+  - src: burnbox.example.json
+    dst: /usr/share/doc/burnbox/burnbox.example.json
+scripts:
+  preinstall: packaging/deb/preinst.sh
+  postinstall: packaging/deb/postinst.sh
+  preremove: packaging/deb/prerm.sh
+  postremove: packaging/deb/postrm.sh
