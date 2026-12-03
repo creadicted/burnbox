@@ -4,6 +4,7 @@ import { machineToBed, prefsOf, snapDelta } from '../../lib/prefs'
 import { describe, hitTest, pathOf, type Hit } from '../../lib/inspect'
 import type { Burn } from '../../lib/progress'
 import type { Tool } from './ToolBar'
+import { CameraUnderlay } from './CameraUnderlay'
 
 export type BedView = { material: boolean; grid: boolean; camera: boolean }
 type Px = { w: number; h: number }
@@ -286,6 +287,7 @@ export function Bed(props: Props) {
   const jb = rs ? rs.anchor.y + (jy - rs.anchor.y) * k : jy
   const cls = panning ? (pan ? 'grabbing' : 'grab') : tool === 'measure' || tool === 'zone' || tool === 'move' || tool === 'inspect' ? 'cross' : ''
 
+  const cal = cfg.config.camera?.calibration
   const camStyle = (() => {
     const w = W * c.s, h = H * c.s
     const base = { left: c.tx, top: c.ty, width: w, height: h } as React.CSSProperties
@@ -301,8 +303,12 @@ export function Bed(props: Props) {
       onPointerLeave={() => setCursor(null)}>
       {view.camera && cameraSrc && (
         <div className={`cam-under ${prefs.cameraView === 'bw' ? 'bw' : ''}`} style={camStyle}>
+          {cal ? (
+            <CameraUnderlay src={cameraSrc} cal={cal} bedW={W} bedH={H} gray={prefs.cameraView === 'bw'} width={W * c.s} height={H * c.s} />
+          ) : (
           <img src={cameraSrc} alt="" draggable={false}
             style={prefs.cameraRotate ? { position: 'absolute', width: H * c.s, height: W * c.s, left: '50%', top: '50%', transform: 'translate(-50%,-50%) rotate(90deg)' } : undefined} />
+          )}
         </div>
       )}
       <svg width={px.w} height={px.h} role="img" aria-label="Laser bed">

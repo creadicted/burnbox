@@ -116,6 +116,10 @@ func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err)
 		return
 	}
+	if err := cfg.Camera.Calibration.validate(); err != nil {
+		fail(w, 400, err)
+		return
+	}
 	if err := cfg.validateDevice(); err != nil {
 		fail(w, 400, err)
 		return

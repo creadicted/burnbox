@@ -1,3 +1,4 @@
+import type { CameraCalibration } from './calibration'
 export type Point = { x: number; y: number }
 export type Bounds = { minX: number; minY: number; maxX: number; maxY: number; empty: boolean }
 
@@ -42,7 +43,7 @@ export type UIPrefs = {
   cameraRotate: boolean
 }
 
-export type CameraConfig = { device?: string; url?: string; width?: number; height?: number; fps?: number }
+export type CameraConfig = { device?: string; url?: string; width?: number; height?: number; fps?: number; calibration?: CameraCalibration }
 
 export type Config = {
   listen: string

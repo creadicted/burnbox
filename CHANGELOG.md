@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.3.0]
+
+- Camera calibration: Settings, Device settings, Camera calibration. Lay the printed calibration mat (30 x 20 dots, spacing and lower-left position are editable) on the bed and click its dots in a camera snapshot: the four corners first, then guided points that pin down the lens curvature. The fit (perspective plus two radial distortion terms, `ui/src/lib/calibration.ts`) shows its average error in mm and is saved as `camera.calibration` in `burnbox.json`.
+- Find all dots: after the four corners, Burnbox finds every dot of the mat in the snapshot (light blobs on the dark mat, sized from the dot width, 6.15 mm for the Ortur mat) and refits from all of them. On a real photo of the Ortur mat it matched 599 of 600 dots in 0.2 s. Needs a camera picture the browser may read (the built-in USB stream always is); otherwise place the points by hand. The lower-left dot position defaults to a mat centred on the bed, or can be taken from the laser position.
+- With a calibration set, the camera underlay (`C`) is re-rendered through a WebGL shader in bed millimetres, so the picture lines up with the grid and rulers. Cameras on another origin that block pixel access, or browsers without WebGL, fall back to the plain picture. The calibration replaces the 90 degree rotate preference.
+- Tests: `npm test` in `ui/` (fit recovery from synthetic points, dot detection on a rendered mat), `internal/server` validation test.
+
 ## [0.2.1]
 
 - README header screenshot, committed as `docs/assets/readme-header.png` (2x, night scheme, job centred on the bed). It is the only tracked screenshot; `make readme-shot` regenerates it through `e2e/tests/readme.spec.ts`, which is skipped in normal e2e runs so CI never rewrites it.

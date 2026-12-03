@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, type Config, type ConfigResponse, type MachineState } from '../../lib/api'
 import { Button, Sheet } from '../../components'
+import { CalibrateStep } from '../setup/CalibrateStep'
 import { CameraStep } from '../setup/CameraStep'
 import { LaserStep } from '../setup/LaserStep'
 import { BasicSettings } from './BasicSettings'
@@ -15,7 +16,7 @@ export type SettingsTab = 'device' | 'app'
 const TABS: { id: SettingsTab; label: string }[] = [{ id: 'device', label: 'Device settings' }, { id: 'app', label: 'Preferences' }]
 // Device settings describe the hardware (laser, camera); preferences belong to the app itself.
 const SECTIONS: Record<SettingsTab, { title: string; items: string[] }[]> = {
-  device: [{ title: 'Laser', items: ['Laser', 'Basic settings', 'Job checklist', 'Work area'] }, { title: 'Camera', items: ['Camera'] }],
+  device: [{ title: 'Laser', items: ['Laser', 'Basic settings', 'Job checklist', 'Work area'] }, { title: 'Camera', items: ['Camera', 'Camera calibration'] }],
   app: [{ title: 'Display', items: ['Units & Grid', 'Camera view'] }, { title: 'Editing', items: ['Snapping', 'Move increments'] }],
 }
 
@@ -62,6 +63,7 @@ export function SettingsSheet({ cfg, machine, initialTab, onClose, onSaved, onNo
           {section === 'Basic settings' && <BasicSettings {...p} />}
           {section === 'Job checklist' && <JobChecklist {...p} />}
           {section === 'Camera' && <CameraStep {...p} />}
+          {section === 'Camera calibration' && <CalibrateStep {...p} machine={machine} />}
           {section === 'Work area' && <WorkArea {...p} machine={machine} />}
           {section === 'Units & Grid' && <UnitsGrid {...p} />}
           {section === 'Snapping' && <Snapping {...p} />}

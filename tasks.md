@@ -24,8 +24,8 @@ The grid burns 25 (engrave) or 15 (cut) squares; row and column values are only 
 - Draft: burn a tiny vector font above and left of the grid (digits only, engraved with the preset's line power), or number the squares 1 to 25 and show the table in the guide.
 
 ### Camera
-The camera is an underlay only. The old pause/resume button was dropped, and there is no alignment or perspective correction, so the picture only lines up with the bed if the camera is mounted square.
-- **Needs refinement:** camera calibration (four corner points, lens distortion) and whether to keep the pause button.
+The camera underlay can be calibrated by clicking a printed mat in a snapshot (Settings, Camera calibration); the fit is a homography plus radial distortion. The old pause/resume button was dropped.
+- Next: fully automatic detection without the four clicks (the mat logo gives orientation), optionally burn a dot pattern with the laser instead of using a mat, a Playwright test with a synthetic distorted camera image, and whether to keep the pause button.
 
 ### Scale for G-code and rasters after reload
 W and the corner handles scale SVG designs. G-code and test grids keep their size. A raster can only be rescaled in the session where it was imported (the source image is kept in memory, not on the server).

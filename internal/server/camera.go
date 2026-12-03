@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
@@ -24,6 +25,32 @@ type CameraConfig struct {
 	Width  int    `json:"width,omitempty"`
 	Height int    `json:"height,omitempty"`
 	FPS    int    `json:"fps,omitempty"`
+	// Calibration maps the raw camera frame onto the bed; the UI fits and applies it.
+	Calibration *CameraCalibration `json:"calibration,omitempty"`
+}
+
+// CameraCalibration is stored as the UI computed it (see ui/src/lib/calibration.ts).
+type CameraCalibration struct {
+	Size [2]float64 `json:"size"` // camera frame the points were picked on, px
+	H    []float64  `json:"H"`    // 3x3 homography, row-major
+	K1   float64    `json:"k1"`
+	K2   float64    `json:"k2"`
+	RMS  float64    `json:"rms"` // fit error, mm
+}
+
+func (c *CameraCalibration) validate() error {
+	if c == nil {
+		return nil
+	}
+	if len(c.H) != 9 || c.Size[0] <= 0 || c.Size[1] <= 0 {
+		return errors.New("camera calibration is incomplete")
+	}
+	for _, v := range append([]float64{c.K1, c.K2, c.RMS}, c.H...) {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return errors.New("camera calibration has invalid numbers")
+		}
+	}
+	return nil
 }
 
 type CameraDevice struct {

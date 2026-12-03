@@ -6,5 +6,5 @@ Click the machine chip in the top bar.
 
 - **Laser**: pick the serial port (or the simulator), set 10 W or 20 W, a name and the *frame laser power*.
 - **Controller checks**: shows the bed size, max power `$30`, laser mode `$32` and homing `$22`. Wrong values get a one-click **Fix**.
-- **Camera**: USB device or network URL, shown under the job with the `C` key.
+- **Camera**: USB device or network URL, shown under the job with the `C` key. A wide-angle camera bends the picture, so calibrate it: lay the calibration mat on the bed, open Settings, Device settings, Camera calibration and click the four corner dots, then press Find all dots. The picture is then straightened to the real 300 x 210 mm bed.
 - **Device settings** and **Preferences** open the Settings sheet.
