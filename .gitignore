@@ -7,3 +7,12 @@ internal/server/dist/*
 /.idea
 
 ui/storybook-static
+
+# e2e + docs
+e2e/node_modules
+e2e/test-results
+e2e/playwright-report
+docs/node_modules
+docs/.vitepress/dist
+docs/.vitepress/cache
+docs/public/screenshots
