@@ -163,85 +163,59 @@ function Start({ cfg, busy, onCfg, onNotify }: Shared) {
   )
 }
 
-type Pick = { round: number; section: number; square: number }
-
-function Grid({ cfg, job, onCfg, onJob, onNotify, onClose }: Shared) {
+/**
+ * The test grid tab explains the test and starts it: round 1 is a small board around the material's values.
+ * Picking the best square and refining happen on the bed, in the inspector of the workspace.
+ */
+function Grid({ cfg, job, onJob, onNotify, onClose }: Shared) {
   const [mode, setMode] = useState<TestGrid['mode']>('engrave')
   const [spec, setSpec] = useState<TestGrid | null>(null)
-  const [fresh, setFresh] = useState(false) // start a new session instead of continuing the placed one
-  const [pick, setPick] = useState<Pick | null>(null)
-  const [saved, setSaved] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const placed = job?.source === 'testgrid' && job.grid && !fresh ? job.grid : null
   useEffect(() => {
-    if (placed) return
     let live = true
     api.testGridSpec(mode).then((s) => live && setSpec(s)).catch((x) => live && setErr(x.message))
     return () => { live = false }
-  }, [mode, placed])
-  const shown = placed ?? spec
-  const picked = shown && pick && pick.round === shown.round && shown.sections[pick.section]?.cells[pick.square] ? pick : null
+  }, [mode])
 
-  const run = async (f: () => Promise<Job>, note: string) => {
+  // The first board goes in the front left corner, where a scrap is easy to reach. With boards already on the bed it
+  // goes after them instead, so nothing is burned over.
+  const after = job?.source === 'testgrid'
+  const burn = async () => {
     setErr(''); setBusy(true)
     try {
-      onJob(await f())
-      onNotify(note)
+      onJob(await api.testGrid(mode, { x: 10, y: 10 }, after))
+      onNotify('Test grid placed. Frame it, then hold Start.')
       onClose()
-      return true
-    } catch (x) { setErr((x as Error).message); setBusy(false); return false }
-  }
-  // The first board goes in the front left corner, where a scrap is easy to reach; the next rounds follow to its right.
-  const burn = () => spec && run(() => api.testGrid(mode, { x: 10, y: 10 }), 'Test grid placed. Frame it, then hold Start.').then((ok) => { if (ok) { setPick(null); setFresh(false) } })
-  const refine = () => picked && run(() => api.refineTestGrid(picked.section, picked.square), `Round ${(shown?.round ?? 1) + 1} placed next to the last one. Frame it, then hold Start.`)
-  const sel = picked && shown ? shown.sections[picked.section] : null
-  const cell = picked && sel ? sel.cells[picked.square] : null
-  const save = async () => {
-    if (!sel || !cell) return
-    setErr('')
-    try {
-      await api.savePreset({ ...cfg.preset, [sel.mode === 'engrave' ? 'score' : 'cut']: { power: cell.power, speed: cell.speed, passes: cell.passes } })
-      onCfg(await api.config())
-      setSaved(true)
-      onNotify(`Saved to ${cfg.preset.name}`)
-    } catch (x) { setErr((x as Error).message) }
+    } catch (x) { setErr((x as Error).message); setBusy(false) }
   }
 
-  const pickMode = sel ? sel.mode : mode === 'cut' ? 'cut' : 'engrave'
-  const round = shown?.round ?? 1
-  const stp = saved ? 5 : picked ? 4 : placed ? 3 : 1
-  const S5: [string, string][] = [
-    ['Burn the first round', `A small board (${shown ? `${Math.round(shown.width)} × ${Math.round(shown.height)} mm` : 'about 52 × 53 mm'}) around your ${cfg.preset.name} values. Put a scrap in the front left corner, focused as usual`],
+  const size = spec ? `${Math.round(spec.width)} × ${Math.round(spec.height)} mm` : 'a small board'
+  const S: [string, string][] = [
+    ['Burn the first round', `${size} around your ${cfg.preset.name} values. Put a scrap in the front left corner, focused as usual`],
     ['Frame it, then Start', 'The board is loaded as a normal job'],
-    ['Tap the square you like', pickMode === 'cut' ? 'The first clean cut-out' : 'The darkest even one'],
-    ['Refine or save', 'Refine burns a finer board next to this one, centred on your square. Save puts it in your material'],
+    ['Click the best square on the bed', 'The darkest even one for engraving, the first clean cut-out for cutting'],
+    ['Refine or save', 'Refine burns a finer board next to this one, centred on your square. Save puts its values in your material'],
   ]
-  const cur = (i: number) => (i + 1 < stp ? 'ok' : i + 1 === stp ? 'on' : '')
 
   const rowsOf = (s: GridSection) => Array.from({ length: s.rows }, (_, i) => s.rows - 1 - i) // front row at the bottom, as on the bed
 
   return (
     <div className="tg">
       <div className="tsteps">
-        <ol>{S5.map((x, i) => <li key={i} className={cur(i)}><i>{i + 1 < stp ? '✓' : i + 1}</i><span><b>{x[0]}</b>{x[1]}</span></li>)}</ol>
+        <ol>{S.map((x, i) => <li key={i} className={i === 0 ? 'on' : ''}><i>{i + 1}</i><span><b>{x[0]}</b>{x[1]}</span></li>)}</ol>
       </div>
       <div className="gridw">
         <div className="top">
           <div style={{ width: 300 }}>
-            <Segmented aria-label="Grid type" value={placed ? placed.mode : mode} onChange={(m) => { setMode(m); setFresh(true); setSpec(null); setPick(null); setSaved(false) }} options={[{ value: 'engrave', label: 'Engrave grid' }, { value: 'cut', label: 'Cut grid' }, { value: 'both', label: 'Both' }]} />
+            <Segmented aria-label="Grid type" value={mode} onChange={(m) => { setMode(m); setSpec(null) }} options={[{ value: 'engrave', label: 'Engrave grid' }, { value: 'cut', label: 'Cut grid' }, { value: 'both', label: 'Both' }]} />
           </div>
           <span className="grow" />
-          {placed
-            ? <Button disabled={busy} onClick={() => { setFresh(true); setPick(null); setSaved(false) }}>Start over</Button>
-            : <Button disabled={!spec || busy} onClick={burn}>Burn test grid</Button>}
+          <Button disabled={!spec || busy} onClick={burn}>{after ? 'Burn a new test grid' : 'Burn test grid'}</Button>
         </div>
-        <div className="muted small">
-          {placed ? <b>Round {round}. </b> : null}
-          {sel?.colAxis === 'passes' || (!sel && mode === 'cut') ? 'Passes across, ' : 'Power % across, '}speed mm/s down (slowest at the top). Pick the square you like.
-        </div>
+        <div className="muted small">{mode === 'cut' ? 'Passes across, ' : 'Power % across, '}speed mm/s down (slowest at the top). This is round 1; later rounds zoom in on the square you pick.</div>
         <div className="tgsecs">
-        {shown?.sections.map((sec, si) => (
+        {spec?.sections.map((sec) => (
           <div key={sec.mode} className="tgsec">
             <div className="small"><b>{sec.mode === 'engrave' ? 'Engrave' : 'Cut'} test grid</b></div>
             <div className="tgrid" style={{ gridTemplateColumns: `28px repeat(${sec.cols}, minmax(0, 28px))` }}>
@@ -250,15 +224,9 @@ function Grid({ cfg, job, onCfg, onJob, onNotify, onClose }: Shared) {
               {rowsOf(sec).map((r) => [
                 <span key={`h${r}`} className="h r">{fmtSpeed(sec.cells[r * sec.cols].speed)}</span>,
                 ...Array.from({ length: sec.cols }, (_, c) => {
-                  const i = r * sec.cols + c, cell = sec.cells[i]
+                  const cell = sec.cells[r * sec.cols + c]
                   const e = energy(cell.power, cell.speed, cell.passes)
-                  const on = picked?.section === si && picked.square === i
-                  const label = `${sec.colAxis === 'passes' ? `${cell.passes} passes at ` : `${cell.power} % at `}${fmtSpeed(cell.speed)} mm/s`
-                  return (
-                    <button key={i} className={`cell ${sec.mode === 'cut' && e >= 5 ? 'hole' : ''} ${on ? 'sel' : ''}`} style={{ background: woodBurn(e) }}
-                      title={`${sec.mode} ${label}`} aria-label={`${sec.mode} ${label}`} aria-pressed={on}
-                      onClick={() => { setPick({ round, section: si, square: i }); setSaved(false) }} />
-                  )
+                  return <span key={c} className={`cell ${sec.mode === 'cut' && e >= 5 ? 'hole' : ''}`} style={{ background: woodBurn(e) }} />
                 }),
               ])}
             </div>
@@ -266,14 +234,6 @@ function Grid({ cfg, job, onCfg, onJob, onNotify, onClose }: Shared) {
         ))}
         </div>
         <p className="muted small" style={{ margin: 0 }}>Square colours are a rough preview for plywood. Compare with the real burn.</p>
-        {cell && (
-          <div className="pick">
-            <span>Picked <b className="mono">{cell.power} % · {cell.speed} mm/min · {cell.passes}×</b></span>
-            <span className="grow" />
-            <Button disabled={busy || !placed} onClick={refine} title={placed ? undefined : 'Burn this round first'}>Refine around it</Button>
-            <Button variant="fire" disabled={saved} onClick={save}>{saved ? 'Saved' : `Save as ${pickMode === 'cut' ? 'Cut' : 'Engrave lines'}`}</Button>
-          </div>
-        )}
         {err && <p className="error small">{err}</p>}
       </div>
     </div>

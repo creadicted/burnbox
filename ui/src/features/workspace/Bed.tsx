@@ -13,8 +13,17 @@ type Cam = { s: number; tx: number; ty: number }
 const PAD_R = 14, PAD_B = 58
 const clampN = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
 
+/**
+ * Is square i of a test grid burned when `done` (0 to 1) of the program's lines have been sent? The server says where
+ * in the program each square ends: squares differ a lot in size (engrave squares are most of the lines), so counting
+ * squares would run far ahead of the laser.
+ */
+const burnt1 = (g: NonNullable<Job['grid']>, i: number, n: number, done: number) => done >= (g.progress?.[i] ?? (i + 1) / n) - 1e-9
+
 type Props = {
   cfg: ConfigResponse; job: Job | null; preview: string | null; machine: MachineState
+  /** The picked square of a test grid (index in `gridSquares` order), and what to call when one is clicked. */
+  pickedCell?: number | null; onPickCell?: (index: number) => void
   locked: boolean; /** Placed and checked: the job can't be moved or scaled any more. */ frozen: boolean; tool: Tool; view: BedView; burn: Burn | null
   zone: Zone | null; onZone: (z: Zone | null) => void
   canResize: boolean
@@ -35,7 +44,7 @@ type Props = {
 }
 
 export function Bed(props: Props) {
-  const { cfg, job, preview, machine, locked, frozen, tool, view, burn, zone, onZone, canResize, fitKey, onZoom, onGoTo, cameraSrc, camFallback, onCamFallback, onMove, onResize, onFile } = props
+  const { cfg, job, preview, machine, pickedCell, onPickCell, locked, frozen, tool, view, burn, zone, onZone, canResize, fitKey, onZoom, onGoTo, cameraSrc, camFallback, onCamFallback, onMove, onResize, onFile } = props
   const W = cfg.bedWidth, H = cfg.bedHeight
   const prefs = prefsOf(cfg.config)
   const wrap = useRef<HTMLDivElement>(null)
@@ -192,6 +201,10 @@ export function Bed(props: Props) {
       return
     }
     if (tool === 'move') { onGoTo(inBed(toBed(e))); return }
+    if (job?.grid && onPickCell && (tool === 'select' || tool === 'inspect')) {
+      const cellHit = hitTest(job, toBed(e), 0)
+      if (cellHit?.kind === 'cell') onPickCell(cellHit.index)
+    }
     if (tool === 'inspect') {
       const r = wrap.current!.getBoundingClientRect()
       const hit = job ? hitTest(job, toBed(e), Math.max(prefs.clickTolerance, 4) / c.s) : null
@@ -356,12 +369,17 @@ export function Bed(props: Props) {
                   return (
                     <rect key={'g' + i} x={x} y={H - y - g.cell} width={g.cell} height={g.cell} rx={0.6}
                       className={q.mode === 'cut' ? 'vec cut' : 'vec engrave'}
-                      style={{ fill: q.mode === 'engrave' ? burnt : 'none', fillOpacity: burn && i / all.length < burn.cut ? 0.9 : 0.1 + tone * 0.5 }} />
+                      style={{ fill: q.mode === 'engrave' ? burnt : 'none', fillOpacity: burn && burnt1(g, i, all.length, burn.cut) ? 0.9 : 0.1 + tone * 0.5,
+                        stroke: q.mode === 'cut' && burn && burnt1(g, i, all.length, burn.cut) ? burnt : undefined }} />
                   )
                 })}
                 {job!.grid?.labels?.map((pa, i) => (
-                  <path key={'l' + i} d={d(pa)} className="vec engrave" fill="none" style={{ stroke: burn && burn.cut > 0 ? burnt : undefined, strokeWidth: 0.25, opacity: 0.7 }} />
+                  <path key={'l' + i} d={d(pa)} className="vec engrave" fill="none" style={{ stroke: burn && burn.cut >= (job!.grid?.labelsDone ?? 0) && burn.cut > 0 ? burnt : undefined, strokeWidth: 0.25, opacity: 0.7 }} />
                 ))}
+                {pickedCell != null && job!.grid && (() => {
+                  const g = job!.grid, q = gridSquares(g)[pickedCell]
+                  return q ? <rect className="pick" x={off.x + q.x} y={H - off.y - q.y - g.cell} width={g.cell} height={g.cell} /> : null
+                })()}
                 {picked && (() => {
                   const h = picked.hit
                   if (h.kind === 'cell' && job!.grid) {

@@ -7,19 +7,19 @@ import (
 	"strings"
 )
 
-// Test grid squares are 6 mm with 2 mm gaps, five across and five down.
+// Test grid squares are 5 mm with 1.5 mm gaps, five across and five down.
 const (
-	GridCell = 6.0
-	GridGap  = 2.0
+	GridCell = 5.0
+	GridGap  = 1.5
 	// BoardGap is the space left between two boards of one test session.
-	BoardGap = 5.0
+	BoardGap = 4.0
 
 	gridSteps    = 5    // squares across and down
-	gridLeft     = 14.0 // mm left of a grid for the speed numbers and label
-	gridTop      = 15.0 // mm above a grid for the numbers, the axis name and the title
-	gridSections = 10.0 // mm between the two grids of a "both" board
-	numHeight    = 2.5  // mm, numbers
-	titleHeight  = 3.0  // mm, titles and axis names
+	gridLeft     = 11.0 // mm left of a grid for the speed numbers and label
+	gridTop      = 11.5 // mm above a grid for the numbers, the axis name and the title
+	gridSections = 8.0  // mm between the two grids of a "both" board
+	numHeight    = 2.0  // mm, numbers
+	titleHeight  = 2.5  // mm, titles and axis names
 
 	// Labels are burned lightly, whatever the grid squares use.
 	labelPower = 40.0
@@ -74,6 +74,9 @@ type TestGrid struct {
 	RowX     float64       `json:"rowX"` // bed X where a row of boards starts, to wrap back to
 	Sections []GridSection `json:"sections"`
 	Labels   [][]Point     `json:"labels"` // stroke polylines of the titles, axis names and numbers
+	// Progress[i] is how far through the program square i (in burn order) is finished, LabelsDone the labels: 0 to 1 of its lines.
+	Progress   []float64 `json:"progress,omitempty"`
+	LabelsDone float64   `json:"labelsDone,omitempty"`
 }
 
 // SectionSpec says what one grid of a board is built around.
@@ -226,6 +229,15 @@ func (g TestGrid) Origin(s GridSection, i int) Point {
 // squares drop out last. Engrave squares are filled with lines at the preset's
 // line interval; cut squares are outlines.
 func (g TestGrid) Generate(p Preset) []string {
+	lines, _, _ := g.GenerateMarked(p)
+	return lines
+}
+
+// GenerateMarked is Generate plus how far through the program (0 to 1, as the
+// share of its lines) each square is finished, in burn order (engrave squares,
+// then cut squares), and the labels. The preview uses it to show what has been
+// burned while the streamer reports lines: squares differ a lot in size.
+func (g TestGrid) GenerateMarked(p Preset) (lines []string, squares []float64, labels float64) {
 	if p.MaxS <= 0 {
 		p.MaxS = 1000
 	}
@@ -233,15 +245,23 @@ func (g TestGrid) Generate(p Preset) []string {
 	if p.AirAssist {
 		out = append(out, p.airOn())
 	}
+	var ends []int // line count at the end of each square
+	var labelEnd int
 	n := 0
 	for _, mode := range []string{"engrave", "label", "cut"} {
 		if mode == "label" {
 			out = append(out, g.labels(p)...)
+			labelEnd = len(out)
 			continue
 		}
 		for _, s := range g.Sections {
 			if s.Mode == mode {
-				out = append(out, g.squares(s, p, &n)...)
+				body, rel := g.squares(s, p, &n)
+				base := len(out)
+				out = append(out, body...)
+				for _, r := range rel {
+					ends = append(ends, base+r)
+				}
 			}
 		}
 	}
@@ -249,12 +269,17 @@ func (g TestGrid) Generate(p Preset) []string {
 	if p.AirAssist {
 		out = append(out, "M9")
 	}
-	return Clean(strings.Join(out, "\n"))
+	// Every generated line has content, so cleaning (which drops comments and blanks) keeps the count.
+	total := float64(len(out))
+	for _, e := range ends {
+		squares = append(squares, float64(e)/total)
+	}
+	return Clean(strings.Join(out, "\n")), squares, float64(labelEnd) / total
 }
 
-func (g TestGrid) squares(sec GridSection, p Preset, n *int) []string {
+// squares burns the squares of a section; ends[i] is the number of lines after square i.
+func (g TestGrid) squares(sec GridSection, p Preset, n *int) (out []string, ends []int) {
 	interval := math.Max(p.LineInterval, 0.05)
-	var out []string
 	for i, c := range sec.Cells {
 		o := g.Origin(sec, i)
 		s := Num(math.Round(c.Power / 100 * p.MaxS))
@@ -270,6 +295,7 @@ func (g TestGrid) squares(sec GridSection, p Preset, n *int) []string {
 				out = append(out, "G0 X"+Num(x0)+" Y"+Num(o.Y+y), "G1 F"+Num(c.Speed)+" S"+s, "G1 X"+Num(x1), "S0")
 				ltr = !ltr
 			}
+			ends = append(ends, len(out))
 			continue
 		}
 		for pass := 0; pass < c.Passes; pass++ {
@@ -277,8 +303,9 @@ func (g TestGrid) squares(sec GridSection, p Preset, n *int) []string {
 				"G1 X"+Num(o.X+g.Cell)+" Y"+Num(o.Y), "G1 X"+Num(o.X+g.Cell)+" Y"+Num(o.Y+g.Cell),
 				"G1 X"+Num(o.X)+" Y"+Num(o.Y+g.Cell), "G1 X"+Num(o.X)+" Y"+Num(o.Y), "S0")
 		}
+		ends = append(ends, len(out))
 	}
-	return out
+	return out, ends
 }
 
 // speedLabel is a speed in mm/s as burned next to a row: whole numbers from 10 mm/s up, one decimal below.
@@ -302,15 +329,15 @@ func (g TestGrid) labelStrokes() [][]Point {
 		if s.ColAxis == "passes" {
 			axis = "PASSES"
 		}
-		strokes = append(strokes, TextStrokes(title, s.X, top+11, titleHeight, false)...)
-		strokes = append(strokes, TextStrokes(axis, s.X+(side-TextWidth(axis, titleHeight))/2, top+6.5, titleHeight, false)...)
+		strokes = append(strokes, TextStrokes(title, s.X, top+8.5, titleHeight, false)...)
+		strokes = append(strokes, TextStrokes(axis, s.X+(side-TextWidth(axis, titleHeight))/2, top+5, titleHeight, false)...)
 		strokes = append(strokes, TextStrokes("SPEED", s.X-gridLeft+titleHeight, s.Y+(side-TextWidth("SPEED", titleHeight))/2, titleHeight, true)...)
 		for c := 0; c < s.Cols; c++ {
 			t := strconv.Itoa(int(s.Cells[c].Power))
 			if s.ColAxis == "passes" {
 				t = strconv.Itoa(s.Cells[c].Passes)
 			}
-			strokes = append(strokes, TextStrokes(t, s.X+float64(c)*pitch+(g.Cell-TextWidth(t, numHeight))/2, top+2, numHeight, false)...)
+			strokes = append(strokes, TextStrokes(t, s.X+float64(c)*pitch+(g.Cell-TextWidth(t, numHeight))/2, top+1.5, numHeight, false)...)
 		}
 		for r := 0; r < s.Rows; r++ {
 			t := speedLabel(s.Cells[r*s.Cols].Speed)

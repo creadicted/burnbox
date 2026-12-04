@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/konrad/burnbox/internal/gcode"
 	"github.com/konrad/burnbox/internal/grbl"
 )
 
@@ -31,7 +32,7 @@ func postJSON(t *testing.T, h http.Handler, path string, body any) (int, Job) {
 // Rounds go to the right of each other, wrap to a row below when the row is full,
 // and stop with an error when the bed is full.
 func TestTestGridRoundsAreLaidOutOnTheBed(t *testing.T) {
-	h := gridServer(t, 140, 120) // room for two 52 mm boards in a row, two rows
+	h := gridServer(t, 100, 100) // room for two 42 mm boards in a row, two rows
 	code, j := postJSON(t, h, "/api/testgrid", map[string]any{"mode": "engrave", "origin": map[string]float64{"x": 0, "y": 0}})
 	if code != 200 || j.Grid == nil || j.Grid.Round != 1 {
 		t.Fatalf("round 1: %d %+v", code, j.Grid)
@@ -43,7 +44,7 @@ func TestTestGridRoundsAreLaidOutOnTheBed(t *testing.T) {
 	if code != 200 || j.Grid.Round != 2 || len(j.Grid.Sections) != 1 {
 		t.Fatalf("round 2: %d", code)
 	}
-	if j.Offset.X != first.X+w+5 || j.Offset.Y != first.Y {
+	if j.Offset.X != first.X+w+gcode.BoardGap || j.Offset.Y != first.Y {
 		t.Fatalf("round 2 at %+v, want right of %+v", j.Offset, first)
 	}
 
@@ -51,7 +52,7 @@ func TestTestGridRoundsAreLaidOutOnTheBed(t *testing.T) {
 	if code != 200 || j.Grid.Round != 3 {
 		t.Fatalf("round 3: %d", code)
 	}
-	if j.Offset.X != first.X || j.Offset.Y != first.Y+ht+5 {
+	if j.Offset.X != first.X || j.Offset.Y != first.Y+ht+gcode.BoardGap {
 		t.Fatalf("round 3 at %+v, want a new row behind %+v", j.Offset, first)
 	}
 
@@ -66,5 +67,18 @@ func TestRefineNeedsATestGrid(t *testing.T) {
 	h := gridServer(t, 300, 200)
 	if code, _ := postJSON(t, h, "/api/testgrid/refine", map[string]int{"section": 0, "square": 0}); code != 400 {
 		t.Fatalf("got %d", code)
+	}
+}
+
+// A new session started with Next goes after the boards on the bed, not over them.
+func TestNewSessionGoesAfterTheLastBoard(t *testing.T) {
+	h := gridServer(t, 300, 200)
+	_, first := postJSON(t, h, "/api/testgrid", map[string]any{"mode": "engrave", "origin": map[string]float64{"x": 10, "y": 10}})
+	code, j := postJSON(t, h, "/api/testgrid", map[string]any{"mode": "cut", "next": true})
+	if code != 200 || j.Grid.Round != 1 || j.Grid.Mode != "cut" {
+		t.Fatalf("new session: %d %+v", code, j.Grid)
+	}
+	if j.Offset.X != first.Offset.X+first.Grid.Width+gcode.BoardGap || j.Offset.Y != first.Offset.Y {
+		t.Fatalf("new session at %+v, after %+v", j.Offset, first.Offset)
 	}
 }

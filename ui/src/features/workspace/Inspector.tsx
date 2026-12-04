@@ -19,6 +19,8 @@ type Props = {
   onMove: (p: Point) => void; onWidth: (mm: number) => void
   onOps: (o: { cut?: Op; score?: Op; engrave?: Op }) => void
   onGuide: () => void
+  /** Replaces the operation row of a test grid job. */
+  gridPanel?: ReactNode
   children: ReactNode
 }
 
@@ -103,6 +105,8 @@ export function Inspector(p: Props) {
                 {raster && row('engrave', 'Engrave image', 'image', <IconPhoto size={16} />, '')}
                 <p className="note">Engrave runs first, then cuts from the inside out. Changes here are for this job only.</p>
               </>
+            ) : job.source === 'testgrid' && p.gridPanel ? (
+              p.gridPanel
             ) : (
               <div className="op"><div className="op-head"><span className="opi image"><IconPencil size={16} /></span>
                 <div className="op-text"><div className="t">{job.source === 'testgrid' ? 'Test grid' : 'G-code'}</div>

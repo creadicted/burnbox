@@ -35,19 +35,19 @@ test('workshop (day) scheme', async ({ page }) => {
   await shot(page, '12-workshop-scheme')
 })
 
-test('test grid: burn round 1, then refine around a square', async ({ page }) => {
+test('test grid: place round 1, pick a square on the bed, refine into round 2', async ({ page }) => {
   await openFresh(page)
   await page.getByRole('button', { name: 'Settings guide' }).click()
   await page.getByRole('tab', { name: /Test grid/ }).click()
   await page.getByRole('button', { name: 'Burn test grid' }).click()
-  // Round 1 is loaded and the guide closes; reopen it to pick a square.
-  await page.getByRole('button', { name: 'Settings guide' }).click()
-  await page.getByRole('tab', { name: /Test grid/ }).click()
-  await expect(page.getByText('Round 1.')).toBeVisible()
-  await page.getByRole('button', { name: /^engrave 35 % at 50 mm\/s$/ }).click()
+  // Round 1 is loaded and the guide closes: the inspector has the test grid panel.
+  await expect(page.getByText('Test grid, round 1')).toBeVisible()
+  await page.locator('svg rect.vec.engrave').nth(12).click() // the middle square
+  await expect(page.getByLabel('Picked square')).toContainText('35 %')
   await page.getByRole('button', { name: 'Refine around it' }).click()
-  await page.getByRole('button', { name: 'Settings guide' }).click()
-  await page.getByRole('tab', { name: /Test grid/ }).click()
-  await expect(page.getByText('Round 2.')).toBeVisible()
+  await expect(page.getByText('Test grid, round 2')).toBeVisible()
   await shot(page, '15-test-grid-round-2')
+  // Starting over goes after the boards, as round 1 again.
+  await page.getByRole('button', { name: 'Start over' }).click()
+  await expect(page.getByText('Test grid, round 1')).toBeVisible()
 })
