@@ -1,3 +1,4 @@
+import { reconnectLaser } from '../../lib/reconnect'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type CalibrationProfile, type ConfigResponse, type MachineState } from '../../lib/api'
 import { bedToCam, camToBed, DEFAULT_GRID, fitCamera, matPoint, rescaleDots, type CameraCalibration, type MatGrid, type Pair, type Pt } from '../../lib/calibration'
@@ -273,7 +274,7 @@ export function CalibrateModal({ cfg, machine, laser, act, moving, onStop, onClo
   const [reconnecting, setReconnecting] = useState(false)
   const reconnect = async () => {
     setMoveMsg(''); setReconnecting(true)
-    try { await api.connect(cfg.config.serialPort, cfg.config.baud || 115200) } catch (e) { setMoveMsg((e as Error).message) } finally { setReconnecting(false) }
+    try { await reconnectLaser(cfg.config.serialPort, cfg.config.baud || 115200) } catch (e) { setMoveMsg((e as Error).message) } finally { setReconnecting(false) }
   }
   const home = async () => { setMoveMsg(''); try { await api.home() } catch (e) { setMoveMsg((e as Error).message) } }
   // The laser is the ground truth: put a dot under the head, say which dot it is, and the mat position follows.

@@ -1,3 +1,4 @@
+import { reconnectLaser } from '../../lib/reconnect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type ConfigResponse, type Design, type Job, type MachineState, type Op, type Point, type Zone } from '../../lib/api'
 import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ImageSettings } from '../../lib/importers'
@@ -221,7 +222,10 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
     api.fireOff().catch(() => {})
     api.stop().catch((e) => notify((e as Error).message, true))
   }, [notify])
-  const reconnect = () => act(() => api.connect(cfg.config.serialPort, cfg.config.baud || 115200))
+  const reconnect = () => act(async () => {
+    const r = await reconnectLaser(cfg.config.serialPort, cfg.config.baud || 115200)
+    if (r.moved) notify(`Connected to ${r.port}. The saved port ${cfg.config.serialPort} is gone: save the new one in the Machine screen.`)
+  })
   const openGuide = (t: GuideTab = 'basics', setting?: string) => { setGuideTab(t); setGuideSetting(setting); setSheet('guide'); setMatOpen(false) }
 
   const goStep = (s: Step) => { if (running) return; if (result) dismiss(); setUserStep(s) }
