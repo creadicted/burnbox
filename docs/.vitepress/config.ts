@@ -22,6 +22,7 @@ export default defineConfig({
       ] },
       { text: 'Setup', items: [
         { text: 'Machine', link: '/machine' },
+        { text: 'Camera calibration', link: '/calibration' },
         { text: 'Materials', link: '/materials' },
         { text: 'Settings guide and test grid', link: '/settings-guide' },
       ] },
