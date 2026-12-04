@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DraftProps } from '../../lib/draft'
-import type { MachineState } from '../../lib/api'
+import { api, type MachineState } from '../../lib/api'
 import { machineToBed } from '../../lib/prefs'
 import { autoMatch, toGray } from '../../lib/dots'
 import { bedToCam, DEFAULT_GRID, fitCamera, matPoint, type MatGrid, type Pair, type Pt } from '../../lib/calibration'
-import { Button, NumField } from '../../components'
+import { Button, IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp, NumField } from '../../components'
 import './calibrate.css'
 
 type Placed = { i: number; j: number; cam: Pt }
@@ -36,6 +36,9 @@ export function CalibrateStep({ draft, setDraft, machine }: DraftProps & { machi
   const [dotMm, setDotMm] = useState(6.15)
   const [auto, setAuto] = useState('')
   const img = useRef<HTMLImageElement>(null)
+  const [moveErr, setMoveErr] = useState('')
+  const [step, setStep] = useState(20)
+  const moved = useRef(false)
   const [placed, setPlaced] = useState<Placed[]>([])
   const svg = useRef<SVGSVGElement>(null)
   const drag = useRef<number | null>(null)
@@ -86,6 +89,20 @@ export function CalibrateStep({ draft, setDraft, machine }: DraftProps & { machi
     }
   }
 
+  // The gantry and its cable chain can hide part of the mat: let the head be moved out of the camera's view from here.
+  const prog = machine?.program
+  const canMove = !!machine?.connected && !prog?.running && !machine.status.startsWith('Alarm') && !(!machine.homed && machine.settings?.$22 === '1')
+  const here = machine ? machineToBed({ x: machine.wpos[0], y: machine.wpos[1] }, draft.origin, draft.bedWidth, draft.bedHeight) : { x: 0, y: 0 }
+  const moveLaser = async (j: Parameters<typeof api.jog>[0]) => {
+    setMoveErr('')
+    try { await api.jog({ feed: 3000, ...j }); moved.current = true } catch (e) { setMoveErr((e as Error).message) }
+  }
+  // Once the head has stopped, take a fresh snapshot so the picture shows the mat without it in the way.
+  const idle = machine?.status === 'Idle'
+  useEffect(() => {
+    if (idle && moved.current) { moved.current = false; setFailed(false); setStamp(Date.now()) }
+  }, [idle])
+
   const useLaser = () => {
     if (!machine) return
     const p = machineToBed({ x: machine.wpos[0], y: machine.wpos[1] }, draft.origin, draft.bedWidth, draft.bedHeight)
@@ -121,8 +138,24 @@ export function CalibrateStep({ draft, setDraft, machine }: DraftProps & { machi
           {grid3('cols', 'Dots in X')}{grid3('rows', 'Dots in Y')}{grid3('pitch', 'Spacing', 'mm')}
           {grid3('originX', 'Lower-left X', 'mm')}{grid3('originY', 'Lower-left Y', 'mm')}
           <NumField label="Dot width" unit="mm" aria-label="Dot width" step={0.05} value={dotMm} onChange={(e) => setDotMm(Number(e.target.value))} />
-          {machine && <Button size="sm" onClick={useLaser}>Lower-left dot is under the laser</Button>}
+          {machine && <Button size="sm" className="cal-wide" onClick={useLaser}>Lower-left dot is under the laser</Button>}
         </div>
+        {machine && (
+          <div className="cal-move" role="group" aria-label="Move the laser out of the camera's view">
+            <span className="small muted">Laser in the way? Move it out of view:</span>
+            <Button size="sm" disabled={!canMove} onClick={() => moveLaser({ x: here.x, y: draft.bedHeight })}>Park at back</Button>
+            <Button size="sm" disabled={!canMove} onClick={() => moveLaser({ x: here.x, y: 0 })}>Park at front</Button>
+            <span className="cal-pad">
+              <Button size="sm" aria-label="Move laser left" disabled={!canMove} icon={<IconArrowLeft size={15} />} onClick={() => moveLaser({ dx: -step, dy: 0 })} />
+              <Button size="sm" aria-label="Move laser forward" disabled={!canMove} icon={<IconArrowDown size={15} />} onClick={() => moveLaser({ dx: 0, dy: -step })} />
+              <Button size="sm" aria-label="Move laser back" disabled={!canMove} icon={<IconArrowUp size={15} />} onClick={() => moveLaser({ dx: 0, dy: step })} />
+              <Button size="sm" aria-label="Move laser right" disabled={!canMove} icon={<IconArrowRight size={15} />} onClick={() => moveLaser({ dx: step, dy: 0 })} />
+            </span>
+            <NumField label="Step" unit="mm" aria-label="Jog step" value={step} onChange={(e) => setStep(Math.max(1, Number(e.target.value)))} />
+            {!canMove && <span className="small muted">{machine.connected ? (machine.homed || machine.settings?.$22 !== '1' ? 'Busy or in alarm.' : 'Home the laser first.') : 'The laser is not connected.'}</span>}
+            {moveErr && <span className="small error">{moveErr}</span>}
+          </div>
+        )}
         <div className="cal-bar">
           {next ? (
             <p className="guide-note">Click the dot at <b>{where(grid, next[0], next[1])}</b>. ({placed.length} placed){placed.length >= 4 ? ' With four corners placed you can also press Find all dots.' : ''}</p>
