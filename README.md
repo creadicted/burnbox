@@ -62,8 +62,10 @@ Both commands end by printing the URL; `make url` prints it again.
 ## Release
 
 1. Bump `VERSION` and add the `CHANGELOG.md` entry (every PR does this).
-2. After merging, tag `main` with the same version: `git tag v$(cat VERSION) && git push origin v$(cat VERSION)`.
-3. `.github/workflows/release.yml` checks the tag against `VERSION`, runs the Go tests, builds archives (linux, macOS, Windows), `.deb` packages (arm64, amd64) and the Windows installer, writes `SHA256SUMS` and creates the GitHub Release with the changelog entry as notes.
+2. Merge the PR. When a push to `main` changes `VERSION` and the tag `vX.Y.Z` does not exist yet, `.github/workflows/auto-release.yml` (using `packaging/release-check.sh`) creates that tag. It fails, instead of releasing, if `VERSION` is not `X.Y.Z` or `CHANGELOG.md` has no `## [X.Y.Z]` entry. A push that leaves `VERSION` alone releases nothing.
+3. `.github/workflows/release.yml` (called by the auto-release, or started by pushing a `v*` tag by hand) checks the tag against `VERSION`, runs the Go tests, builds archives (linux, macOS, Windows), `.deb` packages (arm64, amd64) and the Windows installer, writes `SHA256SUMS` and creates the GitHub Release with the changelog entry as notes.
+
+To release a version whose tag is missing (for example a failed run), start **Auto release** by hand under Actions, or push the tag yourself: `git tag v$(cat VERSION) && git push origin v$(cat VERSION)`. `packaging/release-check.test.sh` tests the decision logic.
 
 `make dist` builds everything except the Windows installer into `dist/` locally (packaging config in `packaging/`).
 

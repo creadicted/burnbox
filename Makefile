@@ -1,5 +1,5 @@
 # Build the web UI, then a single binary with the UI embedded.
-.PHONY: all ui build pi release dev storybook test dist e2e readme-shot docs docs-dev deploy redeploy url
+.PHONY: all ui build pi release dev storybook test test-release dist e2e readme-shot docs docs-dev deploy redeploy url
 
 all: build
 
@@ -35,6 +35,10 @@ storybook:
 
 test:
 	go test ./internal/...
+
+# The logic that decides whether a push to main publishes a release.
+test-release:
+	packaging/release-check.test.sh
 
 # Playwright against the simulator; writes docs screenshots. Needs the UI built (make ui).
 e2e:
