@@ -314,6 +314,13 @@ func (m *Machine) parseStatus(line string) {
 			s.Alarm = ""
 		} else {
 			s.Homed = false
+			// Some firmwares report the code in the status ("Alarm:9") rather than as an ALARM: line.
+			if strings.Contains(parts[0], ":") {
+				s.Alarm = "ALARM:" + strings.TrimSpace(parts[0][strings.IndexByte(parts[0], ':')+1:])
+				if t := alarmText(parts[0]); t != "" {
+					s.Alarm += " " + t
+				}
+			}
 		}
 		var wpos *[3]float64
 		for _, p := range parts[1:] {
@@ -605,30 +612,54 @@ func (m *Machine) clearFire() {
 // JogCancel stops a jog in progress.
 func (m *Machine) JogCancel() error { return m.realtime(cmdJogCancel) }
 
+// alarmTexts are the GRBL 1.1 alarm codes (also used by the Ortur 1.1f firmware).
+// Other firmwares number them differently, so only known codes get a text.
+var alarmTexts = map[string]string{
+	"1": "hard limit triggered",
+	"2": "move outside the work area",
+	"3": "reset while moving, position lost",
+	"4": "probe fail: not in the expected start state",
+	"5": "probe fail: no contact",
+	"6": "homing failed: reset during the cycle",
+	"7": "homing failed: door opened",
+	"8": "homing failed: could not clear the limit switch when pulling off",
+	"9": "homing failed: could not find the limit switch within the search distance",
+}
+
+// alarmText describes an "ALARM:n" or "Alarm:n" code in brackets, or "" when unknown.
 func alarmText(code string) string {
-	switch strings.TrimPrefix(code, "ALARM:") {
-	case "1":
-		return "(hard limit hit)"
-	case "2":
-		return "(move outside the work area)"
-	case "3":
-		return "(reset while moving, position lost)"
-	case "8", "9":
-		return "(homing failed)"
+	if i := strings.IndexByte(code, ':'); i >= 0 {
+		code = code[i+1:]
+	}
+	if t, ok := alarmTexts[strings.TrimSpace(code)]; ok {
+		return "(" + t + ")"
 	}
 	return ""
 }
 
+// errorTexts are the common GRBL 1.1 "error:n" codes.
+var errorTexts = map[string]string{
+	"1":  "G-code letter without a number",
+	"2":  "bad number",
+	"3":  "unsupported $ command",
+	"4":  "negative value",
+	"5":  "homing is not enabled ($22)",
+	"8":  "$ command only works when idle",
+	"9":  "locked: home or unlock first",
+	"10": "soft limits need homing enabled",
+	"14": "line too long",
+	"15": "jog outside the work area",
+	"17": "laser mode needs PWM output",
+	"20": "unsupported command",
+	"21": "conflicting G-code commands",
+	"22": "feed rate not set",
+	"33": "invalid target",
+}
+
+// errorText describes an "error:n" code in brackets, or "" when unknown.
 func errorText(code string) string {
-	switch strings.TrimPrefix(code, "error:") {
-	case "2":
-		return "(bad number)"
-	case "9":
-		return "(locked: home or unlock first)"
-	case "15":
-		return "(jog outside the work area)"
-	case "20":
-		return "(unsupported command)"
+	if t, ok := errorTexts[strings.TrimPrefix(code, "error:")]; ok {
+		return "(" + t + ")"
 	}
 	return ""
 }
