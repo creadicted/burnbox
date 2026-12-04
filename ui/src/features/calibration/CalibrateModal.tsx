@@ -11,6 +11,7 @@ import './calibrate.css'
 
 type Placed = { i: number; j: number; cam: Pt }
 type Tab = 'mat' | 'dots' | 'laser'
+const MAX_ZOOM = 12
 
 /** Mat points to click, in order: the four corners first (a plain perspective fix), then points that pin down the lens curvature. */
 const queue = (g: MatGrid): [number, number][] => {
@@ -69,6 +70,12 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
   const [orient, setOrient] = useState<{ msg: string; flip?: Flip } | null>(null)
   const [saving, setSaving] = useState(false)
   const [zoom, setZoom] = useState(1)
+  const zoomRef = useRef(1)
+  const space = useRef(false)
+  const [spaceHeld, setSpaceHeld] = useState(false)
+  const [panning, setPanning] = useState(false)
+  const pan = useRef<{ x: number; y: number; sl: number; st: number; moved: boolean; button: number } | null>(null)
+  const panned = useRef(false)
   const [panel, setPanel] = useState(true)
   const [moveMsg, setMoveMsg] = useState('')
   const scroller = useRef<HTMLDivElement>(null)
@@ -181,7 +188,7 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
   }
 
   const click = (e: React.MouseEvent) => {
-    if (!size || drag.current !== null) return
+    if (!size || drag.current !== null || panned.current || space.current) return
     const at = toImage(e)
     if (locating) { locate(at); return }
     if (next) { setPlaced([...placed, { i: next[0], j: next[1], cam: at }]); setSel(placed.length); setTab('dots'); return }
@@ -293,25 +300,70 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 
-  // Ctrl + wheel zooms the picture around the pointer; plain wheel scrolls it.
+  // Zoom and pan. The mouse wheel (or a pinch) zooms around the pointer, the buttons and + / - / 0 around the middle;
+  // right-drag, middle-drag or Space + drag moves the picture (plain left-drag stays free for placing and moving dots).
+  const zoomAt = (target: number, px?: number, py?: number) => {
+    const el = scroller.current
+    if (!el) return
+    const z = zoomRef.current, nz = Math.min(MAX_ZOOM, Math.max(1, target))
+    if (nz === z) return
+    const box = el.getBoundingClientRect()
+    const x = px ?? box.width / 2, y = py ?? box.height / 2
+    const k = nz / z
+    const sl = (el.scrollLeft + x) * k - x, st = (el.scrollTop + y) * k - y
+    zoomRef.current = nz
+    setZoom(nz)
+    requestAnimationFrame(() => { el.scrollLeft = sl; el.scrollTop = st })
+  }
+  const zoomAtRef = useRef(zoomAt)
+  useEffect(() => { zoomAtRef.current = zoomAt })
   useEffect(() => {
     const el = scroller.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return
       e.preventDefault()
       const box = el.getBoundingClientRect()
-      const px = e.clientX - box.left, py = e.clientY - box.top
-      setZoom((z) => {
-        const nz = Math.min(8, Math.max(1, z * (e.deltaY < 0 ? 1.2 : 1 / 1.2)))
-        const k = nz / z
-        requestAnimationFrame(() => { el.scrollLeft = (el.scrollLeft + px) * k - px; el.scrollTop = (el.scrollTop + py) * k - py })
-        return nz
-      })
+      zoomAtRef.current(zoomRef.current * Math.exp(-Math.max(-300, Math.min(300, e.deltaY)) * 0.0015), e.clientX - box.left, e.clientY - box.top)
     }
     el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
+    const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; return !!t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) }
+    const down = (e: KeyboardEvent) => {
+      if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === ' ') { e.preventDefault(); if (!space.current) { space.current = true; setSpaceHeld(true) } }
+      else if (e.key === '+' || e.key === '=') zoomAtRef.current(zoomRef.current * 1.25)
+      else if (e.key === '-') zoomAtRef.current(zoomRef.current / 1.25)
+      else if (e.key === '0') zoomAtRef.current(1)
+    }
+    const up = (e: KeyboardEvent) => { if (e.key === ' ') { space.current = false; setSpaceHeld(false) } }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => { el.removeEventListener('wheel', onWheel); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
   }, [src0])
+  const panStart = (e: React.PointerEvent) => {
+    if (pan.current) panEnd() // a drag whose release was never seen
+    if (!(e.button === 1 || e.button === 2 || (e.button === 0 && space.current))) return
+    const el = scroller.current
+    if (!el) return
+    e.preventDefault()
+    pan.current = { x: e.clientX, y: e.clientY, sl: el.scrollLeft, st: el.scrollTop, moved: false, button: e.button }
+    el.setPointerCapture(e.pointerId)
+    setPanning(true)
+  }
+  const panMove = (e: React.PointerEvent) => {
+    const p = pan.current, el = scroller.current
+    if (!p || !el) return
+    if (e.buttons === 0) { panEnd(); return } // the button was released without us hearing about it
+    if (Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) > 3) p.moved = true
+    el.scrollLeft = p.sl - (e.clientX - p.x)
+    el.scrollTop = p.st - (e.clientY - p.y)
+  }
+  function panEnd() {
+    if (!pan.current) return
+    // Only a left-button (Space) drag is followed by a click; right and middle drags never produce one, so there is nothing to swallow.
+    if (pan.current.moved && pan.current.button === 0) { panned.current = true; setTimeout(() => { panned.current = false }, 0) }
+    pan.current = null
+    setPanning(false)
+  }
 
   const tabs = (
     <div className="guide-tabs" role="tablist">
@@ -342,11 +394,11 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
           {!machine.connected && <Button size="sm" variant="primary" disabled={reconnecting} onClick={reconnect}>{reconnecting ? 'Reconnecting…' : 'Reconnect'}</Button>}
           <Button size="sm" variant={needHome ? 'primary' : 'ghost'} disabled={!machine.connected || laser.busy} onClick={home}>Home</Button>
         </div>
-        <div className="cal-zoom" role="group" aria-label="Zoom the picture">
-          <Button size="sm" variant="ghost" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z / 1.25))}>−</Button>
+        <div className="cal-zoom" role="group" aria-label="Zoom the picture" title="Mouse wheel zooms. Right-drag, middle-drag or Space + drag moves the picture. Keys: + - 0">
+          <Button size="sm" variant="ghost" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => zoomAt(zoomRef.current / 1.25)}>−</Button>
           <span className="mono small">{Math.round(zoom * 100)} %</span>
-          <Button size="sm" variant="ghost" aria-label="Zoom in" disabled={zoom >= 8} onClick={() => setZoom((z) => Math.min(8, z * 1.25))}>+</Button>
-          <Button size="sm" variant="ghost" disabled={zoom === 1} onClick={() => setZoom(1)}>Fit</Button>
+          <Button size="sm" variant="ghost" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => zoomAt(zoomRef.current * 1.25)}>+</Button>
+          <Button size="sm" variant="ghost" disabled={zoom === 1} onClick={() => zoomAt(1)}>Fit</Button>
         </div>
         <Button size="sm" variant="ghost" aria-pressed={panel} onClick={() => setPanel(!panel)}>{panel ? 'Hide panel' : 'Show panel'}</Button>
         {tabs}
@@ -479,10 +531,11 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
               <Button size="sm" disabled={placed.length < 4 || !fit} onClick={findAll}>Find all dots</Button>
               <span className="grow" />
             </div>
+            <p className="small muted cal-fit">Mouse wheel zooms the picture (up to {MAX_ZOOM}×). Right-drag or Space + drag moves it.</p>
             {error && <p className="small error cal-fit">{error}</p>}
             {moveMsg && <p className="small error cal-fit">{moveMsg}</p>}
           </div>
-          <div className="cal-scroll" ref={scroller}>
+          <div className={`cal-scroll ${panning ? 'panning' : spaceHeld ? 'space' : ''}`} ref={scroller} onPointerDown={panStart} onPointerMove={panMove} onPointerUp={panEnd} onPointerCancel={panEnd} onContextMenu={(e) => e.preventDefault()}>
           <div className="cal-stage" style={{ width: `${zoom * 100}%` }}>
             {failed && <p className="error">No picture. Check the camera in Device settings.</p>}
             <img ref={img} key={stamp} crossOrigin={cors ? 'anonymous' : undefined} src={src0.includes('?') ? src0 : `${src0}?t=${stamp}`} alt="camera snapshot"
@@ -494,7 +547,7 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
                   return <circle key={n} cx={c.x} cy={c.y} r={r * 0.3} className="cal-pred" />
                 })}
                 {placed.map((p, n) => (
-                  <g key={n} onPointerDown={(e) => { setSel(n); grab(n, e) }} className={`cal-pt ${sel === n ? 'sel' : ''}`}>
+                  <g key={n} onPointerDown={(e) => { if (e.button !== 0 || space.current) return; setSel(n); grab(n, e) }} className={`cal-pt ${sel === n ? 'sel' : ''}`}>
                     <circle cx={p.cam.x} cy={p.cam.y} r={placed.length > 40 ? r * 0.6 : r} />
                     <circle cx={p.cam.x} cy={p.cam.y} r={r * 0.25} className="dot" />
                     {(placed.length <= 60 || sel === n) && <text x={p.cam.x + r * 1.1} y={p.cam.y - r * 1.1} fontSize={r * 1.5} className="cal-lbl">{p.i + 1},{p.j + 1}</text>}

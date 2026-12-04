@@ -42,3 +42,6 @@
 .cal-tools h4 { margin: 0; }
 .cal-stage svg.locating { cursor: copy; }
 .cal-stage svg.locating .cal-pt { pointer-events: none; }
+.cal-scroll.space { cursor: grab; }
+.cal-scroll.space svg { cursor: grab; }
+.cal-scroll.panning, .cal-scroll.panning svg { cursor: grabbing; }
