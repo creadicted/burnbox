@@ -564,6 +564,10 @@ func (s *Server) postTestGrid(w http.ResponseWriter, r *http.Request) {
 	j := &Job{Name: "Test grid (" + g.Mode + ")", Source: "testgrid", Grid: &g, lines: lines, Analysis: gcode.Analyze(lines, s.config().Preset.TravelSpeed)}
 	gw, gh := g.Size()
 	bw, bh := s.bed()
+	if gw > bw || gh > bh {
+		fail(w, 400, fmt.Errorf("the %s test grid is %.0f × %.0f mm, larger than the %.0f × %.0f mm bed", g.Mode, gw, gh, bw, bh))
+		return
+	}
 	e := j.Analysis.Extent
 	req.Origin.X = min(max(req.Origin.X, -e.MinX), bw-max(gw, e.MaxX))
 	req.Origin.Y = min(max(req.Origin.Y, -e.MinY), bh-max(gh, e.MaxY))

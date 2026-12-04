@@ -122,8 +122,10 @@ export type Raster = { x: number; y: number; width: number; height: number; pixe
 export type Design = { name: string; layers: Layer[]; raster?: Raster }
 
 export type GridCell = { power: number; speed: number; passes: number }
-/** Test grid: cells[row * cols + col], row 0 at the front. Squares are `cell` mm with `gap` mm between. */
-export type TestGrid = { mode: 'engrave' | 'cut'; cols: number; rows: number; cell: number; gap: number; cells: GridCell[] }
+/** One grid of squares: cells[row * cols + col], row 0 at the front (fastest), column 0 lowest power. */
+export type GridSection = { mode: 'engrave' | 'cut'; cols: number; rows: number; x: number; y: number; cells: GridCell[] }
+/** Test grid board of one or two sections; squares are `cell` mm with `gap` mm between, `width` x `height` mm with labels. */
+export type TestGrid = { mode: 'engrave' | 'cut' | 'both'; cell: number; gap: number; width: number; height: number; sections: GridSection[] }
 
 export type Job = {
   name: string

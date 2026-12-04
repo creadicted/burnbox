@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.4.0]
+
+- Test grids now follow the familiar test board: 10 × 10 squares, power 10 to 100 % across, speed down (engrave 25 to 250 mm/s, cut 2 to 20 mm/s, one pass), with the titles, axis names and numbers burned next to the squares by a small built-in stroke font (`internal/gcode/strokefont.go`). New *Both* option places the cut and engrave grids side by side on one board (about 236 × 109 mm). Grids larger than the bed are refused. Engrave grids burn first, then the labels, then the cut grid.
+- `GET/POST /api/testgrid` accept `mode=both`; the grid JSON now has `sections` and the board `width` and `height`.
+
 ## [0.3.0]
 
 - Camera calibration in its own full-screen view that covers the whole app (Device settings, Camera, *Calibrate camera…*, the Machine sheet, or the *Calibrate* / *Edit calibration* chip next to Fit bed while the camera view is on). Zoom the picture with the buttons or Ctrl + wheel; *Hide panel* gives the picture the full width. Lay the printed mat (30 x 20 dots, spacing, dot width and lower-left position editable in 0.05 / 0.1 mm steps) on the bed and click its corner dots in a camera snapshot. The fit (perspective plus two radial distortion terms, `ui/src/lib/calibration.ts`) shows its average error in mm.

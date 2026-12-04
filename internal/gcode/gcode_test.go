@@ -125,16 +125,32 @@ func TestOffOperationsAreSkipped(t *testing.T) {
 }
 
 func TestTestGrid(t *testing.T) {
-	for mode, cells := range map[string]int{"engrave": 25, "cut": 15} {
+	for mode, sections := range map[string]int{"engrave": 1, "cut": 1, "both": 2} {
 		g, err := NewTestGrid(mode)
-		if err != nil || len(g.Cells) != cells {
-			t.Fatalf("%s: %v %d", mode, err, len(g.Cells))
+		if err != nil || len(g.Sections) != sections {
+			t.Fatalf("%s: %v %d", mode, err, len(g.Sections))
 		}
-		a := Analyze(g.Generate(Preset{MaxS: 1000, TravelSpeed: 6000, LineInterval: 0.1}), 6000)
+		for _, s := range g.Sections {
+			if len(s.Cells) != 100 || s.Cells[0].Power != 10 || s.Cells[9].Power != 100 || s.Cells[0].Passes != 1 {
+				t.Fatalf("%s: bad cells %+v", mode, s.Cells[:2])
+			}
+			top, bottom := s.Cells[90].Speed, s.Cells[0].Speed // top row is the slowest
+			if s.Mode == "engrave" && (top != 1500 || bottom != 15000) || s.Mode == "cut" && (top != 120 || bottom != 1200) {
+				t.Fatalf("%s %s: speeds %v..%v", mode, s.Mode, top, bottom)
+			}
+		}
+		lines := g.Generate(Preset{MaxS: 1000, TravelSpeed: 6000, LineInterval: 0.1})
+		a := Analyze(lines, 6000)
 		w, h := g.Size()
-		if a.Bounds.MinX < -0.01 || a.Bounds.MaxX > w+0.01 || a.Bounds.MaxY > h+0.01 {
+		if a.Bounds.MinX < -0.01 || a.Bounds.MinY < -0.01 || a.Bounds.MaxX > w+0.01 || a.Bounds.MaxY > h+0.01 {
 			t.Fatalf("%s: bounds %+v exceed %v x %v", mode, a.Bounds, w, h)
 		}
+		if a.Bounds.MaxY < h-4 {
+			t.Fatalf("%s: labels missing, bounds %+v", mode, a.Bounds)
+		}
+	}
+	if g, _ := NewTestGrid("both"); g.Sections[0].Mode != "cut" || g.Width > 300 {
+		t.Fatalf("both layout: %+v", g.Sections[0].Mode)
 	}
 	if _, err := NewTestGrid("x"); err == nil {
 		t.Fatal("expected error")
