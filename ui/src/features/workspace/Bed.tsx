@@ -6,7 +6,7 @@ import type { Burn } from '../../lib/progress'
 import type { Tool } from './ToolBar'
 import { CameraUnderlay } from './CameraUnderlay'
 
-export type BedView = { material: boolean; grid: boolean; camera: boolean }
+export type BedView = { material: boolean; grid: boolean; camera: boolean; raw?: boolean }
 type Px = { w: number; h: number }
 type Cam = { s: number; tx: number; ty: number }
 
@@ -287,7 +287,7 @@ export function Bed(props: Props) {
   const jb = rs ? rs.anchor.y + (jy - rs.anchor.y) * k : jy
   const cls = panning ? (pan ? 'grabbing' : 'grab') : tool === 'measure' || tool === 'zone' || tool === 'move' || tool === 'inspect' ? 'cross' : ''
 
-  const cal = cfg.config.camera?.calibration
+  const cal = view.raw ? null : cfg.config.camera?.calibration // raw: the unadjusted picture, stretched to the bed
   const camStyle = (() => {
     const w = W * c.s, h = H * c.s
     const base = { left: c.tx, top: c.ty, width: w, height: h } as React.CSSProperties

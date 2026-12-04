@@ -3,7 +3,7 @@ import { api, type ConfigResponse, type Design, type Job, type MachineState, typ
 import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ImageSettings } from '../../lib/importers'
 import { burnInfo } from '../../lib/progress'
 import { useScheme } from '../../lib/scheme'
-import { Banner, Button, IconArrowsMove, IconMaximize, Toast } from '../../components'
+import { Banner, Button, IconArrowsMove, IconCamera, IconMaximize, IconTarget, Toast } from '../../components'
 import { SettingsSheet, type SettingsTab } from '../settings/SettingsSheet'
 import { MaterialSheet } from '../materials/MaterialSheet'
 import { MachineSheet } from '../machine/MachineSheet'
@@ -288,6 +288,17 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
           <div className="zoom">
             <span className="chip static mono" title="Zoom (mouse wheel)">{zoom} %</span>
             <button type="button" className="chip" onClick={() => setFitKey((k) => k + 1)}><IconMaximize size={14} />Fit bed</button>
+            {view.camera && cameraSrc && (
+              <>
+                {cfg.config.camera?.calibration && (
+                  <button type="button" className={`chip ${view.raw ? '' : 'on'}`} aria-pressed={!view.raw} onClick={() => setView({ raw: !view.raw })}
+                    title={view.raw ? 'Showing the raw camera picture. Click to show it adjusted to the bed.' : 'Showing the calibrated picture. Click to show the raw camera picture.'}>
+                    <IconCamera size={14} />{view.raw ? 'Raw picture' : 'Calibrated'}
+                  </button>
+                )}
+                <button type="button" className="chip" onClick={() => setSheet('calibrate')}><IconTarget size={14} />{cfg.config.camera?.calibration ? 'Edit calibration' : 'Calibrate'}</button>
+              </>
+            )}
           </div>
           <button type="button" className="pos" onClick={() => setTab('laser')} title="Laser position. Click to move the laser.">
             <i className={`dot${machine.connected ? '' : ' is-off'}${running || machine.firing ? ' is-run' : ''}${paused ? ' is-hold' : ''}`} />

@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type ConfigResponse, type MachineState } from '../../lib/api'
 import { bedToCam, camToBed, DEFAULT_GRID, fitCamera, matPoint, type CameraCalibration, type MatGrid, type Pair, type Pt } from '../../lib/calibration'
 import { autoMatch, toGray } from '../../lib/dots'
-import { machineToBed } from '../../lib/prefs'
-import { Button, IconX, NumField, Sheet } from '../../components'
+import { Button, IconX, NumField } from '../../components'
 import { LaserMove } from '../workspace/LaserMove'
 import type { Laser } from '../workspace/useLaser'
 import '../guide/guide.css'
@@ -57,6 +56,10 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
   const [sel, setSel] = useState<number | null>(null)
   const [auto, setAuto] = useState('')
   const [saving, setSaving] = useState(false)
+  const [zoom, setZoom] = useState(1)
+  const [panel, setPanel] = useState(true)
+  const [moveMsg, setMoveMsg] = useState('')
+  const scroller = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const img = useRef<HTMLImageElement>(null)
   const svg = useRef<SVGSVGElement>(null)
@@ -148,16 +151,26 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
   }, [status])
 
   const canMove = laser.canMove
-  const useLaserPos = () => {
-    const p = machineToBed({ x: machine.wpos[0], y: machine.wpos[1] }, cfg.config.origin, cfg.bedWidth, cfg.bedHeight)
-    setGrid({ ...grid, originX: round1(p.x), originY: round1(p.y) }); setPlaced([])
+  // The laser is the ground truth: put a dot under the head, say which dot it is, and the mat position follows.
+  const anchorTo = (i: number, j: number) => setGrid({ ...grid, originX: round1(laser.pos.x - i * grid.pitch), originY: round1(laser.pos.y - j * grid.pitch) })
+  const goToDot = async (i: number, j: number) => {
+    setMoveMsg('')
+    const t = matPoint(grid, i, j)
+    try { await api.jog({ x: t.x, y: t.y, feed: laser.s.feed }) } catch (e) { setMoveMsg((e as Error).message) }
   }
-  const field = (key: keyof MatGrid, label: string, unit?: string, step = 1, int = false) => (
+  const park = async (y: number) => {
+    setMoveMsg('')
+    try { await api.jog({ x: laser.pos.x, y, feed: laser.s.feed }) } catch (e) { setMoveMsg((e as Error).message) }
+  }
+
+  // The size and spacing of the mat change what the dots mean, so they start over; moving the mat keeps the dots and refits.
+  const field = (key: keyof MatGrid, label: string, unit?: string, step = 1, int = false, keep = false) => (
     <NumField label={label} unit={unit} aria-label={label} step={step} value={grid[key]}
       onChange={(e) => {
         const v = Number(e.target.value)
         if (!Number.isFinite(v)) return
-        setGrid({ ...grid, [key]: int ? Math.max(2, Math.round(v)) : v }); setPlaced([]); setSel(null)
+        setGrid({ ...grid, [key]: int ? Math.max(2, Math.round(v)) : v })
+        if (!keep) { setPlaced([]); setSel(null) }
       }} />
   )
 
@@ -181,7 +194,36 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
 
   const lo = matPoint(grid, 0, 0), hi = matPoint(grid, grid.cols - 1, grid.rows - 1)
   const outside = lo.x < 0 || lo.y < 0 || hi.x > cfg.bedWidth || hi.y > cfg.bedHeight
-  const r = size ? Math.max(4, Math.max(...size) / 160) : 6
+  const r = (size ? Math.max(4, Math.max(...size) / 160) : 6) / Math.sqrt(zoom)
+
+  // Esc closes (asking first if there are unsaved changes).
+  const closeRef = useRef(close)
+  useEffect(() => { closeRef.current = close })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeRef.current() } }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+
+  // Ctrl + wheel zooms the picture around the pointer; plain wheel scrolls it.
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      const box = el.getBoundingClientRect()
+      const px = e.clientX - box.left, py = e.clientY - box.top
+      setZoom((z) => {
+        const nz = Math.min(8, Math.max(1, z * (e.deltaY < 0 ? 1.2 : 1 / 1.2)))
+        const k = nz / z
+        requestAnimationFrame(() => { el.scrollLeft = (el.scrollLeft + px) * k - px; el.scrollTop = (el.scrollTop + py) * k - py })
+        return nz
+      })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [src0])
 
   const tabs = (
     <div className="guide-tabs" role="tablist">
@@ -190,13 +232,32 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
     </div>
   )
 
+
   if (!src0) {
-    return <Sheet title="Calibrate camera" onClose={onClose}><p className="muted cal-empty">Pick a camera first (Device settings, Camera), save it, then come back to calibrate it.</p></Sheet>
+    return (
+      <div className="calfs" role="dialog" aria-modal="true" aria-label="Calibrate camera">
+        <div className="calfs-head"><h2>Calibrate camera</h2><span className="grow" /><Button variant="ghost" onClick={onClose}>Close</Button></div>
+        <p className="muted cal-empty">Pick a camera first (Device settings, Camera), save it, then come back to calibrate it.</p>
+      </div>
+    )
   }
   return (
-    <Sheet full title="Calibrate camera" actions={tabs} onClose={close}>
-      <div className="calm">
-        <aside className="calm-side">
+    <div className="calfs" role="dialog" aria-modal="true" aria-label="Calibrate camera">
+      <div className="calfs-head">
+        <h2>Calibrate camera</h2>
+        <span className="grow" />
+        <div className="cal-zoom" role="group" aria-label="Zoom the picture">
+          <Button size="sm" variant="ghost" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z / 1.25))}>−</Button>
+          <span className="mono small">{Math.round(zoom * 100)} %</span>
+          <Button size="sm" variant="ghost" aria-label="Zoom in" disabled={zoom >= 8} onClick={() => setZoom((z) => Math.min(8, z * 1.25))}>+</Button>
+          <Button size="sm" variant="ghost" disabled={zoom === 1} onClick={() => setZoom(1)}>Fit</Button>
+        </div>
+        <Button size="sm" variant="ghost" aria-pressed={panel} onClick={() => setPanel(!panel)}>{panel ? 'Hide panel' : 'Show panel'}</Button>
+        {tabs}
+        <Button variant="ghost" aria-label="Close" onClick={close}><IconX size={18} /></Button>
+      </div>
+      <div className={`calm ${panel ? '' : 'nopanel'}`}>
+        {panel && <aside className="calm-side">
           {tab === 'mat' ? (
             <>
               <p className="hint small">Lay the calibration mat flat on the bed and tell Burnbox where its dots are. Then click the corner dots in the picture.</p>
@@ -209,9 +270,9 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
               <h4>Position on the bed</h4>
               <p className="hint small">Where the lower-left dot (front-left) sits. Nudge in 0.1 mm steps or move the laser over it.</p>
               <div className="cal-grid">
-                {field('originX', 'Lower-left X', 'mm', 0.1)}{field('originY', 'Lower-left Y', 'mm', 0.1)}
+                {field('originX', 'Lower-left X', 'mm', 0.1, false, true)}{field('originY', 'Lower-left Y', 'mm', 0.1, false, true)}
               </div>
-              <Button size="sm" disabled={!canMove && !machine.connected} onClick={useLaserPos}>Lower-left dot is under the laser</Button>
+              <Button size="sm" disabled={!machine.connected} onClick={() => anchorTo(0, 0)}>Lower-left dot is under the laser</Button>
               <p className={`small ${outside ? 'error' : 'muted'}`}>
                 The dots cover X {round1(lo.x)} to {round1(hi.x)} mm and Y {round1(lo.y)} to {round1(hi.y)} mm{outside ? `, which reaches outside the bed (${cfg.bedWidth} × ${cfg.bedHeight} mm)` : ''}.
               </p>
@@ -219,12 +280,14 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
               <p className="hint small">Move the head out of the camera's view if it hides part of the mat; the picture refreshes when it stops.</p>
               <LaserMove cfg={cfg} m={machine} laser={laser} act={act} />
               <div className="row">
-                <Button size="sm" disabled={!canMove} onClick={() => laser.goTo({ x: laser.pos.x, y: cfg.bedHeight })}>Park at back</Button>
-                <Button size="sm" disabled={!canMove} onClick={() => laser.goTo({ x: laser.pos.x, y: 0 })}>Park at front</Button>
+                <Button size="sm" disabled={!canMove} onClick={() => park(cfg.bedHeight)}>Park at back</Button>
+                <Button size="sm" disabled={!canMove} onClick={() => park(0)}>Park at front</Button>
               </div>
+              {moveMsg && <p className="small error">{moveMsg}</p>}
               {!canMove && <p className="small muted">{!machine.connected ? 'The laser is not connected.' : laser.needHome ? 'Home the laser first: press the home button in the pad.' : 'The laser is busy or in alarm.'}</p>}
             </>
           ) : (
+            <>
             <div className="cal-list" role="list" aria-label="Placed dots">
               {next && <div className="cal-next" role="listitem">Next: <b>{next[0] + 1},{next[1] + 1}</b> <span className="muted">{(() => { const t = matPoint(grid, next[0], next[1]); return `X ${t.x} Y ${t.y} mm` })()}</span></div>}
               {placed.length === 0 && <p className="muted small">No dots yet. Click them in the picture.</p>}
@@ -240,8 +303,20 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
                 )
               })}
             </div>
+            {sel !== null && placed[sel] && (
+              <div className="cal-sel">
+                <b>Dot {placed[sel].i + 1},{placed[sel].j + 1}</b>
+                <span className="small muted">Check the fit with the laser: send the head to this dot, or tell Burnbox this dot is under the head.</span>
+                <div className="row">
+                  <Button size="sm" disabled={!canMove} onClick={() => goToDot(placed[sel].i, placed[sel].j)}>Move laser here</Button>
+                  <Button size="sm" disabled={!machine.connected} onClick={() => anchorTo(placed[sel].i, placed[sel].j)}>It is under the laser</Button>
+                </div>
+                {moveMsg && <span className="small error">{moveMsg}</span>}
+              </div>
+            )}
+            </>
           )}
-        </aside>
+        </aside>}
 
         <section className="calm-main">
           <div className="cal-bar">
@@ -266,7 +341,8 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
             </div>
             {error && <p className="small error cal-fit">{error}</p>}
           </div>
-          <div className="cal-stage">
+          <div className="cal-scroll" ref={scroller}>
+          <div className="cal-stage" style={{ width: `${zoom * 100}%` }}>
             {failed && <p className="error">No picture. Check the camera in Device settings.</p>}
             <img ref={img} key={stamp} crossOrigin={cors ? 'anonymous' : undefined} src={src0.includes('?') ? src0 : `${src0}?t=${stamp}`} alt="camera snapshot"
               onLoad={(e) => onImage(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} onError={() => (cors ? setCors(false) : setFailed(true))} />
@@ -283,12 +359,22 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
                     {(placed.length <= 60 || sel === n) && <text x={p.cam.x + r * 1.1} y={p.cam.y - r * 1.1} fontSize={r * 1.5} className="cal-lbl">{p.i + 1},{p.j + 1}</text>}
                   </g>
                 ))}
+                {fit && placed.length >= 4 && machine.connected && (() => {
+                  const h = bedToCam(fit, laser.pos)
+                  return (
+                    <g className="cal-head" aria-label="Laser position">
+                      <circle cx={h.x} cy={h.y} r={r * 1.6} /><path d={`M${h.x - r * 2.6} ${h.y}H${h.x + r * 2.6}M${h.x} ${h.y - r * 2.6}V${h.y + r * 2.6}`} />
+                      <text x={h.x + r * 2} y={h.y + r * 3.2} fontSize={r * 1.5}>laser</text>
+                    </g>
+                  )
+                })()}
                 {next && fit && placed.length >= 4 && (() => { const c = bedToCam(fit, matPoint(grid, next[0], next[1])); return <circle cx={c.x} cy={c.y} r={r * 1.8} className="cal-hint" /> })()}
               </svg>
             )}
           </div>
+          </div>
         </section>
       </div>
-    </Sheet>
+    </div>
   )
 }

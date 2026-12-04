@@ -221,3 +221,4 @@ rect.pick { fill: none; stroke: #fff; stroke-width: 2; vector-effect: non-scalin
 .steps li button:disabled { opacity: .45; cursor: not-allowed; }
 .steps-hint { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
 .acts.stack { grid-template-columns: 1fr; }
+.zoom .chip.on { border-color: var(--laser); }
