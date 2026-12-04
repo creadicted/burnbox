@@ -34,3 +34,20 @@ test('workshop (day) scheme', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-scheme', 'day')
   await shot(page, '12-workshop-scheme')
 })
+
+test('test grid: burn round 1, then refine around a square', async ({ page }) => {
+  await openFresh(page)
+  await page.getByRole('button', { name: 'Settings guide' }).click()
+  await page.getByRole('tab', { name: /Test grid/ }).click()
+  await page.getByRole('button', { name: 'Burn test grid' }).click()
+  // Round 1 is loaded and the guide closes; reopen it to pick a square.
+  await page.getByRole('button', { name: 'Settings guide' }).click()
+  await page.getByRole('tab', { name: /Test grid/ }).click()
+  await expect(page.getByText('Round 1.')).toBeVisible()
+  await page.getByRole('button', { name: /^engrave 35 % at 50 mm\/s$/ }).click()
+  await page.getByRole('button', { name: 'Refine around it' }).click()
+  await page.getByRole('button', { name: 'Settings guide' }).click()
+  await page.getByRole('tab', { name: /Test grid/ }).click()
+  await expect(page.getByText('Round 2.')).toBeVisible()
+  await shot(page, '15-test-grid-round-2')
+})

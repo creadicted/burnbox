@@ -122,10 +122,10 @@ export type Raster = { x: number; y: number; width: number; height: number; pixe
 export type Design = { name: string; layers: Layer[]; raster?: Raster }
 
 export type GridCell = { power: number; speed: number; passes: number }
-/** One grid of squares: cells[row * cols + col], row 0 at the front (fastest), column 0 lowest power. */
-export type GridSection = { mode: 'engrave' | 'cut'; cols: number; rows: number; x: number; y: number; cells: GridCell[] }
-/** Test grid board of one or two sections; squares are `cell` mm with `gap` mm between, `width` x `height` mm with labels. */
-export type TestGrid = { mode: 'engrave' | 'cut' | 'both'; cell: number; gap: number; width: number; height: number; sections: GridSection[]; labels?: Point[][] }
+/** One grid of squares: cells[row * cols + col], row 0 at the front (fastest), column 0 the lowest power (engrave) or fewest passes (cut). */
+export type GridSection = { mode: 'engrave' | 'cut'; colAxis: 'power' | 'passes'; cols: number; rows: number; x: number; y: number; powerStep: number; speedRatio: number; cells: GridCell[] }
+/** Test grid board of one or two sections (`round`: 1 is the first board of a session, each next one zooms in on a square of the last); squares are `cell` mm with `gap` mm between, `width` x `height` mm with labels. */
+export type TestGrid = { mode: 'engrave' | 'cut' | 'both'; round: number; rowX: number; cell: number; gap: number; width: number; height: number; sections: GridSection[]; labels?: Point[][] }
 
 export type Job = {
   name: string
@@ -172,6 +172,8 @@ export const api = {
   setOffset: (p: Point) => call<Job>('POST', '/api/job/offset', p),
   testGridSpec: (mode: TestGrid['mode']) => call<TestGrid>('GET', `/api/testgrid?mode=${mode}`),
   testGrid: (mode: TestGrid['mode'], origin: Point) => call<Job>('POST', '/api/testgrid', { mode, origin }),
+  /** The next round of a test session, zoomed in on a square of the current test grid and placed beside it. */
+  refineTestGrid: (section: number, square: number) => call<Job>('POST', '/api/testgrid/refine', { section, square }),
   presets: () => call<{ presets: Preset[]; active: string }>('GET', '/api/presets'),
   savePreset: (p: Preset) => call<{ presets: Preset[]; active: string }>('POST', '/api/presets', p),
   deletePreset: (name: string) => call<{ presets: Preset[]; active: string }>('DELETE', `/api/presets?name=${encodeURIComponent(name)}`),
