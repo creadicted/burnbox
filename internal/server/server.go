@@ -544,7 +544,8 @@ func (s *Server) getTestGrid(w http.ResponseWriter, r *http.Request) {
 // loadGrid makes a test grid the job with its lower-left corner at origin
 // (bed coordinates), so Frame, Start and Stop work as for any job.
 func (s *Server) loadGrid(g gcode.TestGrid, origin gcode.Point, first bool) (*Job, error) {
-	lines := g.Generate(s.preset())
+	lines, squares, labels := g.GenerateMarked(s.preset())
+	g.Progress, g.LabelsDone = squares, labels
 	name := "Test grid (" + g.Mode + ")"
 	if g.Round > 1 {
 		name = fmt.Sprintf("Test grid (%s, round %d)", g.Mode, g.Round)
