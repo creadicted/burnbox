@@ -3,7 +3,7 @@ import { api, type CalibrationProfile, type ConfigResponse, type MachineState } 
 import { bedToCam, camToBed, DEFAULT_GRID, fitCamera, matPoint, type CameraCalibration, type MatGrid, type Pair, type Pt } from '../../lib/calibration'
 import { autoMatch, toGray } from '../../lib/dots'
 import { calibrationTable, checkOrientation, copyText, FLIPS, relabel, suggestOrientation, type Flip } from '../../lib/orientation'
-import { Button, IconX, Input, NumField } from '../../components'
+import { Button, IconOctagon, IconX, Input, NumField } from '../../components'
 import { LaserMove } from '../workspace/LaserMove'
 import type { Laser } from '../workspace/useLaser'
 import '../guide/guide.css'
@@ -31,6 +31,9 @@ const round1 = (n: number) => Math.round(n * 10) / 10
 type Props = {
   cfg: ConfigResponse; machine: MachineState; laser: Laser
   act: (f: () => Promise<unknown>) => void
+  /** Something moves or burns: the head is jogging, homing, running a job or firing. */
+  moving: boolean
+  onStop: () => void
   onClose: () => void
   onSaved: (c: ConfigResponse) => void
   onNotify: (msg: string, error?: boolean) => void
@@ -40,7 +43,7 @@ type Props = {
  * Calibrate the camera against the printed mat: click its corner dots in a snapshot, let Burnbox find the rest,
  * and save the fit (with the mat and the dots, so it can be opened and edited again) in the configuration.
  */
-export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onNotify }: Props) {
+export function CalibrateModal({ cfg, machine, laser, act, moving, onStop, onClose, onSaved, onNotify }: Props) {
   const cam = cfg.config.camera ?? {}
   const profiles = cam.calibrations ?? []
   const activeId = cam.activeCalibration ?? ''
@@ -293,9 +296,16 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
 
   // Esc closes (asking first if there are unsaved changes).
   const closeRef = useRef(close)
-  useEffect(() => { closeRef.current = close })
+  const stopRef = useRef({ moving, onStop })
+  useEffect(() => { closeRef.current = close; stopRef.current = { moving, onStop } })
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeRef.current() } }
+    // Esc stops motion first, like everywhere else in the app; only when nothing moves does it close the view.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      if (stopRef.current.moving) stopRef.current.onStop()
+      else closeRef.current()
+    }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
@@ -387,6 +397,7 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
       <div className="calfs-head">
         <h2>Calibrate camera</h2>
         <span className="grow" />
+        {moving && <button type="button" className="estop" onClick={onStop} title="Stop (Esc)"><IconOctagon size={18} />Stop</button>}
         <div className="cal-laser" role="group" aria-label="Laser">
           <span className={`small mono ${needHome ? 'error' : 'muted'}`} title={needHome ? 'The laser has not been homed, so its position is unknown' : 'Laser position'}>
             {!machine.connected ? 'laser offline' : needHome ? 'not homed' : `laser X ${round1(laser.pos.x)} Y ${round1(laser.pos.y)}`}

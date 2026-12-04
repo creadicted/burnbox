@@ -1,6 +1,13 @@
 package server
 
-import "testing"
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+)
 
 func TestCameraCalibrationValidate(t *testing.T) {
 	var none *CameraCalibration
@@ -109,5 +116,80 @@ func TestCameraConfigureKeepsStreamForUnrelatedChanges(t *testing.T) {
 	c.configure(CameraConfig{Device: "/dev/video2"})
 	if stopped != 1 || c.stop != nil {
 		t.Fatalf("device change should stop ffmpeg once (stopped=%d, stop set=%v)", stopped, c.stop != nil)
+	}
+}
+
+func TestCameraRestartWaitsForPreviousCapture(t *testing.T) {
+	c := newCamera(CameraConfig{Device: "/dev/video0"})
+	var mu sync.Mutex
+	var events []string
+	rec := func(e string) { mu.Lock(); events = append(events, e); mu.Unlock() }
+	started := make(chan string, 4)
+	c.runFn = func(ctx context.Context, cfg CameraConfig) {
+		name := fmt.Sprintf("w%d", cfg.Width)
+		rec("start " + name)
+		started <- name
+		<-ctx.Done()
+		time.Sleep(60 * time.Millisecond) // ffmpeg needs a moment to let go of the device
+		rec("end " + name)
+	}
+	_, unsub, err := c.subscribe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsub()
+	wait := func() string {
+		select {
+		case n := <-started:
+			return n
+		case <-time.After(2 * time.Second):
+			t.Fatal("capture did not start")
+			return ""
+		}
+	}
+	if wait() != "w0" {
+		t.Fatal("first capture")
+	}
+	c.configure(CameraConfig{Device: "/dev/video0", Width: 640, Height: 480}) // same device, new size, someone watching
+	if wait() != "w640" {
+		t.Fatal("replacement capture")
+	}
+	mu.Lock()
+	got := fmt.Sprint(events)
+	mu.Unlock()
+	if want := "[start w0 end w0 start w640]"; got != want {
+		t.Fatalf("the replacement started before the old capture had exited: %s, want %s", got, want)
+	}
+	c.mu.Lock()
+	c.stop()
+	c.mu.Unlock()
+}
+
+func TestDeepCopyConfigSharesNothing(t *testing.T) {
+	orig := DefaultConfig()
+	orig.Camera.Calibrations = []CalibrationProfile{{ID: "a", Name: "x", Calibration: CameraCalibration{
+		Size: [2]float64{640, 480}, H: make([]float64, 9),
+		Grid:   &CalibrationGrid{Cols: 30, Rows: 20, Pitch: 10, Dot: 6.15},
+		Points: []CalibrationDot{{I: 0, J: 0, X: 1, Y: 2}},
+	}}}
+	orig.Camera.ActiveCalibration = "a"
+	orig.Camera.deriveCalibration()
+
+	cp, err := deepCopyConfig(orig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a save request that rewrites the profiles in place, then gets rejected
+	body := `{"camera":{"calibrations":[{"id":"a","name":"changed","calibration":{"size":[1,1],"H":[9,9,9,9,9,9,9,9,9],` +
+		`"grid":{"cols":2,"rows":2,"pitch":1,"originX":0,"originY":0,"dot":1},"points":[{"i":1,"j":1,"x":9,"y":9}]}}]}}`
+	if err := json.Unmarshal([]byte(body), &cp); err != nil {
+		t.Fatal(err)
+	}
+	p := orig.Camera.Calibrations[0]
+	if p.Name != "x" || p.Calibration.H[0] != 0 || p.Calibration.Grid.Cols != 30 || p.Calibration.Points[0].I != 0 || p.Calibration.Size[0] != 640 {
+		t.Fatalf("decoding into the copy changed the original: %+v", p)
+	}
+	if orig.Camera.Calibration == nil || orig.Camera.Calibration.H[0] != 0 {
+		t.Fatal("the derived calibration of the original changed")
 	}
 }

@@ -339,7 +339,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
         <SettingsSheet cfg={cfg} machine={machine} initialTab={settingsTab} onClose={() => setSheet(null)} onCalibrate={() => setSheet('calibrate')} onSaved={onCfg} onNotify={(m) => notify(m)} />
       )}
       {sheet === 'calibrate' && (
-        <CalibrateModal cfg={cfg} machine={machine} laser={laser} act={act} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={notify} />
+        <CalibrateModal cfg={cfg} machine={machine} laser={laser} act={act} moving={moving} onStop={stop} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={notify} />
       )}
       {sheet === 'guide' && (
         <SettingsGuide cfg={cfg} machine={machine} job={job} initialTab={guideTab} initialSetting={guideSetting} onClose={() => setSheet(null)} onCfg={onCfg}

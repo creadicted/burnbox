@@ -18,7 +18,7 @@ Any of these:
 - Machine sheet, camera column, **Calibrate camera…**
 - Device settings, Camera, **Calibrate camera…** (it says *Calibration profiles…* once you have one).
 
-The calibration opens over the whole app. It works on the camera you have **saved**: if you just picked another camera, save first. `Esc` closes it (it asks first if there are unsaved changes).
+The calibration opens over the whole app. It works on the camera you have **saved**: if you just picked another camera, save first. `Esc` closes it (it asks first if there are unsaved changes), unless something is moving: then `Esc` stops it.
 
 ## Step by step
 
@@ -63,7 +63,7 @@ Press **Save profile** (or **Save changes** for an existing one). The profile is
 
 ## The calibration view
 
-**Header:** the laser position (or *laser offline* / *not homed*), **Reconnect** while the laser is offline, **Home**, the zoom controls, **Hide panel** (gives the picture the full width) and the three tabs.
+**Header:** a red **Stop** button whenever the head moves, a job runs or the laser fires (`Esc` does the same, and only closes the view when nothing moves), the laser position (or *laser offline* / *not homed*), **Reconnect** while the laser is offline, **Home**, the zoom controls, **Hide panel** (gives the picture the full width) and the three tabs.
 
 **Profile bar:** the profile you are editing, its name, whether it is in use, and the save buttons. See [Profiles](#profiles).
 

@@ -217,12 +217,34 @@ type camera struct {
 	cfg     CameraConfig
 	viewers map[chan []byte]struct{}
 	stop    context.CancelFunc
+	done    chan struct{} // closed when the latest capture has exited
 	last    []byte
 	err     error
+	runFn   func(ctx context.Context, cfg CameraConfig) // the capture itself; replaced in tests
 }
 
 func newCamera(cfg CameraConfig) *camera {
-	return &camera{cfg: cfg, viewers: map[chan []byte]struct{}{}}
+	c := &camera{cfg: cfg, viewers: map[chan []byte]struct{}{}}
+	c.runFn = c.run
+	return c
+}
+
+// start launches a capture with cfg and must be called with c.mu held. The new capture waits until the previous one
+// has exited, so the camera device is free again (ffmpeg needs a moment to release it); it runs without c.mu.
+func (c *camera) start(cfg CameraConfig) {
+	ctx, cancel := context.WithCancel(context.Background())
+	prev, done := c.done, make(chan struct{})
+	c.stop, c.done = cancel, done
+	go func() {
+		defer close(done)
+		if prev != nil {
+			<-prev
+		}
+		if ctx.Err() != nil {
+			return // stopped again while waiting
+		}
+		c.runFn(ctx, cfg)
+	}()
 }
 
 // configure applies a new camera configuration. ffmpeg only restarts when what it captures changed (device, size,
@@ -239,9 +261,7 @@ func (c *camera) configure(cfg CameraConfig) {
 	c.stop()
 	c.stop = nil
 	if len(c.viewers) > 0 && cfg.Device != "" {
-		ctx, cancel := context.WithCancel(context.Background())
-		c.stop = cancel
-		go c.run(ctx, cfg)
+		c.start(cfg)
 	}
 }
 
@@ -254,9 +274,7 @@ func (c *camera) subscribe() (chan []byte, func(), error) {
 	ch := make(chan []byte, 2)
 	c.viewers[ch] = struct{}{}
 	if c.stop == nil {
-		ctx, cancel := context.WithCancel(context.Background())
-		c.stop = cancel
-		go c.run(ctx, c.cfg)
+		c.start(c.cfg)
 	}
 	return ch, func() {
 		c.mu.Lock()

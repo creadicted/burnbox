@@ -80,9 +80,15 @@ func (s *Server) setupCamera(w http.ResponseWriter, r *http.Request) {
 // setupSave stores the configuration in the config file.
 func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
 	s.cfgMu.Lock()
-	cfg := s.cfg
+	cur := s.cfg
 	s.cfgMu.Unlock()
-	cur := cfg
+	// Decode into a deep copy: decoding into a shallow copy would overwrite the slices and pointers the live
+	// configuration shares with it (calibration profiles and their dots, materials) even if the save is then rejected.
+	cfg, err := deepCopyConfig(cur)
+	if err != nil {
+		fail(w, 500, err)
+		return
+	}
 	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
 		fail(w, 400, err)
 		return
@@ -141,6 +147,16 @@ func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.cam.configure(cfg.Camera)
 	s.getConfig(w, r)
+}
+
+// deepCopyConfig copies a configuration so that nothing, not even a slice or a pointer, is shared with the original.
+func deepCopyConfig(c Config) (Config, error) {
+	b, err := json.Marshal(c)
+	if err != nil {
+		return Config{}, err
+	}
+	var out Config
+	return out, json.Unmarshal(b, &out)
 }
 
 func (c *Config) validateDevice() error {
