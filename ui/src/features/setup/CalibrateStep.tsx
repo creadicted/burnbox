@@ -3,8 +3,8 @@ import type { DraftProps } from '../../lib/draft'
 import { api, type MachineState } from '../../lib/api'
 import { machineToBed } from '../../lib/prefs'
 import { autoMatch, toGray } from '../../lib/dots'
-import { bedToCam, DEFAULT_GRID, fitCamera, matPoint, type MatGrid, type Pair, type Pt } from '../../lib/calibration'
-import { Button, IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp, NumField } from '../../components'
+import { bedToCam, camToBed, DEFAULT_GRID, fitCamera, matPoint, type MatGrid, type Pair, type Pt } from '../../lib/calibration'
+import { Button, IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp, IconX, NumField } from '../../components'
 import './calibrate.css'
 
 type Placed = { i: number; j: number; cam: Pt }
@@ -42,12 +42,20 @@ export function CalibrateStep({ draft, setDraft, machine }: DraftProps & { machi
   const [placed, setPlaced] = useState<Placed[]>([])
   const svg = useRef<SVGSVGElement>(null)
   const drag = useRef<number | null>(null)
+  const [tab, setTab] = useState<'mat' | 'dots'>('mat') // the form first; the list of dots once you start placing them
+  const [sel, setSel] = useState<number | null>(null)
 
   const order = useMemo(() => queue(grid), [grid])
   const next = order.find(([i, j]) => !placed.some((p) => p.i === i && p.j === j))
   const pairs: Pair[] = placed.map((p) => ({ cam: p.cam, bed: matPoint(grid, p.i, p.j) }))
   const fit = useMemo(() => (size ? fitCamera(pairs, size) : null), [placed, grid, size]) // eslint-disable-line
   const saved = cam.calibration
+  const errOf = (p: Placed) => {
+    if (!fit) return null
+    const b = camToBed(fit, p.cam), t = matPoint(grid, p.i, p.j)
+    return Math.hypot(b.x - t.x, b.y - t.y)
+  }
+  const remove = (k: number) => { setPlaced(placed.filter((_, n) => n !== k)); setSel(null) }
 
   const toImage = (e: { clientX: number; clientY: number }): Pt => {
     const m = svg.current!.getScreenCTM()!.inverse()
@@ -58,7 +66,7 @@ export function CalibrateStep({ draft, setDraft, machine }: DraftProps & { machi
   const click = (e: React.MouseEvent) => {
     if (!size || drag.current !== null) return
     const at = toImage(e)
-    if (next) { setPlaced([...placed, { i: next[0], j: next[1], cam: at }]); return }
+    if (next) { setPlaced([...placed, { i: next[0], j: next[1], cam: at }]); setSel(placed.length); setTab('dots'); return }
     // All guided points done: snap the click to the nearest predicted mat dot that is still free.
     if (!fit) return
     let best: Placed | null = null, bd = Infinity
@@ -68,7 +76,7 @@ export function CalibrateStep({ draft, setDraft, machine }: DraftProps & { machi
       const d = Math.hypot(c.x - at.x, c.y - at.y)
       if (d < bd) { bd = d; best = { i, j, cam: at } }
     }
-    if (best && bd < Math.max(size[0], size[1]) * 0.05) setPlaced([...placed, best])
+    if (best && bd < Math.max(size[0], size[1]) * 0.05) { setPlaced([...placed, best]); setSel(placed.length) }
   }
 
   const findAll = () => {
@@ -82,7 +90,7 @@ export function CalibrateStep({ draft, setDraft, machine }: DraftProps & { machi
       const px = cx.getImageData(0, 0, size[0], size[1])
       const res = autoMatch(toGray(px.data, size[0], size[1]), grid, dotMm, fit)
       if (!res || res.matches.length < 20) { setAuto('Could not find the dots. Check the dot width and the mat position, or place more points by hand.'); return }
-      setPlaced(res.matches)
+      setPlaced([...res.matches].sort((a, b) => a.j - b.j || a.i - b.i)); setSel(null); setTab('dots')
       setAuto(`Found ${res.matches.length} of ${grid.cols * grid.rows} dots.`)
     } catch {
       setAuto('The browser will not let this page read that camera picture (a network camera on another address). Place the points by hand.')
@@ -129,32 +137,41 @@ export function CalibrateStep({ draft, setDraft, machine }: DraftProps & { machi
   const r = size ? Math.max(4, Math.max(...size) / 160) : 6
   return (
     <div className="cal">
+      <div className="guide-tabs cal-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'mat'} className={tab === 'mat' ? 'on' : ''} onClick={() => setTab('mat')}><i>1</i>Mat setup</button>
+        <button role="tab" aria-selected={tab === 'dots'} className={tab === 'dots' ? 'on' : ''} onClick={() => setTab('dots')}><i>2</i>Dots ({placed.length})</button>
+      </div>
       <>
-        <p className="hint">
-          Lay the calibration mat flat on the bed so its lower-left dot sits at the position below. Click the dots as asked.
-          Four corners already straighten the perspective, more dots remove the lens curvature.
-        </p>
-        <div className="cal-grid">
-          {grid3('cols', 'Dots in X')}{grid3('rows', 'Dots in Y')}{grid3('pitch', 'Spacing', 'mm')}
-          {grid3('originX', 'Lower-left X', 'mm')}{grid3('originY', 'Lower-left Y', 'mm')}
-          <NumField label="Dot width" unit="mm" aria-label="Dot width" step={0.05} value={dotMm} onChange={(e) => setDotMm(Number(e.target.value))} />
-          {machine && <Button size="sm" className="cal-wide" onClick={useLaser}>Lower-left dot is under the laser</Button>}
-        </div>
-        {machine && (
-          <div className="cal-move" role="group" aria-label="Move the laser out of the camera's view">
-            <span className="small muted">Laser in the way? Move it out of view:</span>
-            <Button size="sm" disabled={!canMove} onClick={() => moveLaser({ x: here.x, y: draft.bedHeight })}>Park at back</Button>
-            <Button size="sm" disabled={!canMove} onClick={() => moveLaser({ x: here.x, y: 0 })}>Park at front</Button>
-            <span className="cal-pad">
-              <Button size="sm" aria-label="Move laser left" disabled={!canMove} icon={<IconArrowLeft size={15} />} onClick={() => moveLaser({ dx: -step, dy: 0 })} />
-              <Button size="sm" aria-label="Move laser forward" disabled={!canMove} icon={<IconArrowDown size={15} />} onClick={() => moveLaser({ dx: 0, dy: -step })} />
-              <Button size="sm" aria-label="Move laser back" disabled={!canMove} icon={<IconArrowUp size={15} />} onClick={() => moveLaser({ dx: 0, dy: step })} />
-              <Button size="sm" aria-label="Move laser right" disabled={!canMove} icon={<IconArrowRight size={15} />} onClick={() => moveLaser({ dx: step, dy: 0 })} />
-            </span>
-            <NumField label="Step" unit="mm" aria-label="Jog step" value={step} onChange={(e) => setStep(Math.max(1, Number(e.target.value)))} />
-            {!canMove && <span className="small muted">{machine.connected ? (machine.homed || machine.settings?.$22 !== '1' ? 'Busy or in alarm.' : 'Home the laser first.') : 'The laser is not connected.'}</span>}
-            {moveErr && <span className="small error">{moveErr}</span>}
-          </div>
+        {tab === 'mat' && (
+          <>
+            <p className="hint">
+              Lay the calibration mat flat on the bed so its lower-left dot sits at the position below. Click the dots as asked.
+              Four corners already straighten the perspective, more dots remove the lens curvature.
+            </p>
+            <div className="cal-grid">
+              {grid3('cols', 'Dots in X')}{grid3('rows', 'Dots in Y')}{grid3('pitch', 'Spacing', 'mm')}
+              {grid3('originX', 'Lower-left X', 'mm')}{grid3('originY', 'Lower-left Y', 'mm')}
+              <NumField label="Dot width" unit="mm" aria-label="Dot width" step={0.05} value={dotMm} onChange={(e) => setDotMm(Number(e.target.value))} />
+              {machine && <Button size="sm" className="cal-wide" onClick={useLaser}>Lower-left dot is under the laser</Button>}
+            </div>
+            {machine && (
+              <div className="cal-move" role="group" aria-label="Move the laser out of the camera's view">
+                <span className="small muted">Laser in the way? Move it out of view:</span>
+                <Button size="sm" disabled={!canMove} onClick={() => moveLaser({ x: here.x, y: draft.bedHeight })}>Park at back</Button>
+                <Button size="sm" disabled={!canMove} onClick={() => moveLaser({ x: here.x, y: 0 })}>Park at front</Button>
+                <span className="cal-pad">
+                  <Button size="sm" aria-label="Move laser left" disabled={!canMove} icon={<IconArrowLeft size={15} />} onClick={() => moveLaser({ dx: -step, dy: 0 })} />
+                  <Button size="sm" aria-label="Move laser forward" disabled={!canMove} icon={<IconArrowDown size={15} />} onClick={() => moveLaser({ dx: 0, dy: -step })} />
+                  <Button size="sm" aria-label="Move laser back" disabled={!canMove} icon={<IconArrowUp size={15} />} onClick={() => moveLaser({ dx: 0, dy: step })} />
+                  <Button size="sm" aria-label="Move laser right" disabled={!canMove} icon={<IconArrowRight size={15} />} onClick={() => moveLaser({ dx: step, dy: 0 })} />
+                </span>
+                <NumField label="Step" unit="mm" aria-label="Jog step" value={step} onChange={(e) => setStep(Math.max(1, Number(e.target.value)))} />
+                {!canMove && <span className="small muted">{machine.connected ? (machine.homed || machine.settings?.$22 !== '1' ? 'Busy or in alarm.' : 'Home the laser first.') : 'The laser is not connected.'}</span>}
+                {moveErr && <span className="small error">{moveErr}</span>}
+              </div>
+            )}
+
+          </>
         )}
         <div className="cal-bar">
           {next ? (
@@ -182,6 +199,7 @@ export function CalibrateStep({ draft, setDraft, machine }: DraftProps & { machi
           </div>
         )}
       </>
+      <div className={`cal-work ${tab === 'dots' ? 'with-list' : ''}`}>
       <div className="cal-stage">
         {failed && <p className="error">No picture. Check the camera in the Camera section.</p>}
         <img ref={img} key={stamp} crossOrigin={cors ? 'anonymous' : undefined} src={src0.includes('?') ? src0 : `${src0}?t=${stamp}`} alt="camera snapshot"
@@ -193,14 +211,33 @@ export function CalibrateStep({ draft, setDraft, machine }: DraftProps & { machi
               return <circle key={n} cx={c.x} cy={c.y} r={r * 0.3} className="cal-pred" />
             })}
             {placed.map((p, n) => (
-              <g key={n} onPointerDown={(e) => grab(n, e)} className="cal-pt">
+              <g key={n} onPointerDown={(e) => { setSel(n); grab(n, e) }} className={`cal-pt ${sel === n ? 'sel' : ''}`}>
                 <circle cx={p.cam.x} cy={p.cam.y} r={placed.length > 40 ? r * 0.6 : r} />
                 <circle cx={p.cam.x} cy={p.cam.y} r={r * 0.25} className="dot" />
+                {(placed.length <= 60 || sel === n) && <text x={p.cam.x + r * 1.1} y={p.cam.y - r * 1.1} fontSize={r * 1.5} className="cal-lbl">{p.i + 1},{p.j + 1}</text>}
               </g>
             ))}
             {next && fit && (() => { const c = bedToCam(fit, matPoint(grid, next[0], next[1])); return <circle cx={c.x} cy={c.y} r={r * 1.8} className="cal-hint" /> })()}
           </svg>
         )}
+      </div>
+      {tab === 'dots' && (
+        <div className="cal-list" role="list" aria-label="Placed dots">
+          {next && <div className="cal-next" role="listitem">Next: <b>{next[0] + 1},{next[1] + 1}</b> <span className="muted">{(() => { const t = matPoint(grid, next[0], next[1]); return `X ${t.x} Y ${t.y} mm` })()}</span></div>}
+          {placed.length === 0 && <p className="muted small">No dots yet. Click them in the picture.</p>}
+          {placed.map((p, n) => {
+            const e = errOf(p), t = matPoint(grid, p.i, p.j)
+            return (
+              <div key={`${p.i}-${p.j}`} role="listitem" className={`cal-row ${sel === n ? 'on' : ''}`} onClick={() => setSel(n)}>
+                <b>{p.i + 1},{p.j + 1}</b>
+                <span className="muted">X {t.x} Y {t.y}</span>
+                <span className={e !== null && e > 2 ? 'error' : 'muted'}>{e === null ? '' : `${e.toFixed(1)} mm`}</span>
+                <button aria-label={`Remove dot ${p.i + 1},${p.j + 1}`} onClick={(ev) => { ev.stopPropagation(); remove(n) }}><IconX size={12} /></button>
+              </div>
+            )
+          })}
+        </div>
+      )}
       </div>
     </div>
   )
