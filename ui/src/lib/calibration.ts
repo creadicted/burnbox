@@ -194,3 +194,14 @@ export function fitCamera(pairs: Pair[], size: [number, number]): CameraCalibrat
   if (H.some((v) => !Number.isFinite(v))) return null
   return { size, H, k1: x[8], k2: x[9], rms: rmsOf(r) }
 }
+
+/**
+ * The same picked dots for a camera picture of another size: scaled when the shape (aspect ratio) is the same,
+ * null when it is not and the dots cannot be carried over.
+ */
+export function rescaleDots<T extends { x: number; y: number }>(pts: T[], from: [number, number], to: [number, number]): T[] | null {
+  if (from[0] === to[0] && from[1] === to[1]) return pts
+  const a = from[0] / from[1]
+  if (Math.abs(a - to[0] / to[1]) > a * 0.01) return null
+  return pts.map((p) => ({ ...p, x: (p.x * to[0]) / from[0], y: (p.y * to[1]) / from[1] }))
+}

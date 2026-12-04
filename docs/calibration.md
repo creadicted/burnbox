@@ -96,7 +96,7 @@ The laser is the ground truth. Select a dot in the list, then:
 - **Move laser here** sends the head to that dot's mat position. If the head lands on the dot, the mat position is right.
 - **It is under the laser** says that this dot is under the head right now: the mat position (*Lower-left X / Y*) is set from the head position. Picked dots are kept and the fit follows. Use it when the mat is not where you typed it, or to fine-tune. **Lower-left dot is under the laser** on the Mat setup tab does the same for column 1, row 1.
 
-Both need the laser connected, idle and homed. Before homing, the position the controller reports means nothing, so these stay off and the header says *not homed*.
+Both need the laser connected, **homed and standing still**. Before homing the position the controller reports means nothing, and while the head moves it is a moving target, so these stay off (the header says *not homed*). *Check with the laser* is cancelled if the head starts moving, and it refuses a snapshot taken with the head somewhere else: press **New snapshot** and check again.
 
 ## Profiles
 
@@ -117,7 +117,9 @@ A calibration saved by an earlier version becomes the first profile, called *Cal
 
 With the camera view on (`C`) and a profile in use, the underlay is the **calibrated** picture. The chip next to *Fit bed* switches between **Calibrated** and **Raw picture**, which is the picture exactly as the camera sends it, stretched to the bed. Use *Raw* to see what the camera sees, or to rule out the calibration if something looks wrong.
 
-Because the picture now matches the bed, the **Move laser** tool (`J`) and the bed rulers all work on what you see.
+If the calibration cannot be applied, the chip reads **Raw (not calibrated)** and a warning on the bed says why. This happens without WebGL, or with a network camera on another address that does not allow reading its picture. What you see is then the raw picture and is *not* where things are on the bed.
+
+Because the picture matches the bed when it is calibrated, the **Move laser** tool (`J`) and the bed rulers all work on what you see.
 
 ## Copy table
 
@@ -148,7 +150,7 @@ Each line is a dot: its column and row, where the mat says it is (mm), where you
 | The head is near, but not on, the right place | The mat is not where you typed it. Use **It is under the laser** on a dot under the head, or nudge *Lower-left X / Y* in 0.1 mm steps. |
 | Laser tools are off | *not homed*: press **Home** in the header. *laser offline*: **Reconnect**. |
 | The browser will not let Burnbox read the picture | A network camera on another address must allow it (CORS). The built-in USB stream always works. Until then you can still place the dots by hand. |
-| *The camera picture has a different size* | The camera now sends another resolution than when the profile was made, so the saved dots were cleared. Start a new profile. |
+| A note says the dots were *scaled* or *not loaded* | The camera now sends another resolution than when the profile was made. With the same shape the dots are scaled (check them, then save); with a different shape they cannot be carried over, so start the dots again. *Use this profile* also warns about a profile made for another shape. |
 | The calibrated picture is empty | The calibration places the bed outside the camera picture. Switch to *Raw picture* to see the camera, then re-check the mat position and orientation. |
 
 ## Where it is stored

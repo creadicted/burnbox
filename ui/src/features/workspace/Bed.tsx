@@ -24,6 +24,9 @@ type Props = {
   /** Move tool: send the laser head to a bed position. */
   onGoTo: (p: Point) => void
   cameraSrc: string | null
+  /** Why the calibrated camera picture is not shown calibrated (null: it is, or the camera view is off). */
+  camFallback?: string | null
+  onCamFallback?: (reason: string | null) => void
   /** The job was dropped at a new place (commit = the drag ended). */
   onMove: (p: Point, commit: boolean) => void
   /** Scale the job by k about a bed point (a corner of its box). */
@@ -32,7 +35,7 @@ type Props = {
 }
 
 export function Bed(props: Props) {
-  const { cfg, job, preview, machine, locked, frozen, tool, view, burn, zone, onZone, canResize, fitKey, onZoom, onGoTo, cameraSrc, onMove, onResize, onFile } = props
+  const { cfg, job, preview, machine, locked, frozen, tool, view, burn, zone, onZone, canResize, fitKey, onZoom, onGoTo, cameraSrc, camFallback, onCamFallback, onMove, onResize, onFile } = props
   const W = cfg.bedWidth, H = cfg.bedHeight
   const prefs = prefsOf(cfg.config)
   const wrap = useRef<HTMLDivElement>(null)
@@ -304,12 +307,15 @@ export function Bed(props: Props) {
       {view.camera && cameraSrc && (
         <div className={`cam-under ${prefs.cameraView === 'bw' ? 'bw' : ''}`} style={camStyle}>
           {cal ? (
-            <CameraUnderlay src={cameraSrc} cal={cal} bedW={W} bedH={H} gray={prefs.cameraView === 'bw'} width={W * c.s} height={H * c.s} />
+            <CameraUnderlay src={cameraSrc} cal={cal} bedW={W} bedH={H} gray={prefs.cameraView === 'bw'} width={W * c.s} height={H * c.s} onFallback={onCamFallback} />
           ) : (
           <img src={cameraSrc} alt="" draggable={false}
             style={prefs.cameraRotate ? { position: 'absolute', width: H * c.s, height: W * c.s, left: '50%', top: '50%', transform: 'translate(-50%,-50%) rotate(90deg)' } : undefined} />
           )}
         </div>
+      )}
+      {view.camera && cal && camFallback && (
+        <div className="cam-warn" role="alert">Calibration not applied: {camFallback}. This is the raw camera picture, so what you see is not where it is on the bed.</div>
       )}
       <svg width={px.w} height={px.h} role="img" aria-label="Laser bed">
         <defs>

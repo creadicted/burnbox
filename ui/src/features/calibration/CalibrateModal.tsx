@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type CalibrationProfile, type ConfigResponse, type MachineState } from '../../lib/api'
-import { bedToCam, camToBed, DEFAULT_GRID, fitCamera, matPoint, type CameraCalibration, type MatGrid, type Pair, type Pt } from '../../lib/calibration'
+import { bedToCam, camToBed, DEFAULT_GRID, fitCamera, matPoint, rescaleDots, type CameraCalibration, type MatGrid, type Pair, type Pt } from '../../lib/calibration'
 import { autoMatch, toGray } from '../../lib/dots'
 import { calibrationTable, checkOrientation, copyText, FLIPS, relabel, suggestOrientation, type Flip } from '../../lib/orientation'
 import { Button, IconOctagon, IconX, Input, NumField } from '../../components'
@@ -66,6 +66,9 @@ export function CalibrateModal({ cfg, machine, laser, act, moving, onStop, onClo
   const [grid, setGrid] = useState<MatGrid>(() => gridOf(first?.calibration))
   const [dotMm, setDotMm] = useState(first?.calibration.grid?.dot ?? 6.15)
   const [placed, setPlaced] = useState<Placed[]>(() => first?.calibration.points?.map((p) => ({ i: p.i, j: p.j, cam: { x: p.x, y: p.y } })) ?? [])
+  // The picture size the picked dots' pixel positions belong to; when the camera sends another size they are scaled or dropped.
+  const [dotsSize, setDotsSize] = useState<[number, number] | null>(first?.calibration.size ?? null)
+  const snapPos = useRef<Pt | null>(null) // where the laser was when the snapshot arrived
   const [tab, setTab] = useState<Tab>(first?.calibration.points?.length ? 'dots' : 'mat') // the form first; the list of dots once they are placed
   const [sel, setSel] = useState<number | null>(null)
   const [auto, setAuto] = useState('')
@@ -146,19 +149,34 @@ export function CalibrateModal({ cfg, machine, laser, act, moving, onStop, onClo
     }
   }
 
+  /** Carry picked dots over to a picture of another size: scaled if it has the same shape, dropped if not. */
+  const reconcile = (list: Placed[], from: [number, number] | null, to: [number, number] | null): { list: Placed[]; note: string } => {
+    if (!list.length || !from || !to || (from[0] === to[0] && from[1] === to[1])) return { list, note: '' }
+    const r = rescaleDots(list.map((p) => ({ x: p.cam.x, y: p.cam.y })), from, to)
+    if (!r) return { list: [], note: `The camera now sends ${to[0]} × ${to[1]}, a different shape from the ${from[0]} × ${from[1]} this profile was made with, so its dots were not loaded. Start the dots again.` }
+    return { list: list.map((p, k) => ({ ...p, cam: { x: r[k].x, y: r[k].y } })), note: `The camera now sends ${to[0]} × ${to[1]} instead of ${from[0]} × ${from[1]}: the dots were scaled to fit. Check them, then save.` }
+  }
+
   /** Load a profile (or an empty new one) into the editor. */
   const load = (p?: CalibrationProfile) => {
     setEditId(p?.id ?? null)
     setName(p?.name ?? `Calibration ${profiles.length + 1}`)
     setGrid(gridOf(p?.calibration)); setDotMm(p?.calibration.grid?.dot ?? 6.15)
-    setPlaced(p?.calibration.points?.map((q) => ({ i: q.i, j: q.j, cam: { x: q.x, y: q.y } })) ?? [])
-    setSel(null); setAuto(''); setError(''); setTab(p?.calibration.points?.length ? 'dots' : 'mat')
+    const r = reconcile(p?.calibration.points?.map((q) => ({ i: q.i, j: q.j, cam: { x: q.x, y: q.y } })) ?? [], p?.calibration.size ?? null, size)
+    setPlaced(r.list); setDotsSize(size ?? p?.calibration.size ?? null)
+    setSel(null); setAuto(r.note); setError(''); setTab(r.list.length ? 'dots' : 'mat')
   }
   const pickProfile = (id: string) => {
     if (dirty && !window.confirm('Discard the changes to this calibration?')) return
     load(id === '__new' ? undefined : profiles.find((p) => p.id === id))
   }
-  const useProfile = () => { if (prof) void persist(profiles, prof.id, `Using calibration “${prof.name}”`) }
+  const useProfile = () => {
+    if (!prof) return
+    const a = prof.calibration.size
+    if (size && Math.abs(a[0] / a[1] - size[0] / size[1]) > (a[0] / a[1]) * 0.01
+      && !window.confirm(`This profile was made for a ${a[0]} × ${a[1]} picture and the camera now sends ${size[0]} × ${size[1]}. Using it would misplace the picture. Use it anyway?`)) return
+    void persist(profiles, prof.id, `Using calibration “${prof.name}”`)
+  }
   const deleteProfile = async () => {
     if (!prof || !window.confirm(`Delete the calibration “${prof.name}”?`)) return
     const list = profiles.filter((p) => p.id !== prof.id)
@@ -177,6 +195,10 @@ export function CalibrateModal({ cfg, machine, laser, act, moving, onStop, onClo
   const locate = (at: Pt) => {
     setLocating(false)
     if (!size || !fit || placed.length < 4) return
+    if (!actOk) { setOrient({ msg: 'The laser is not standing still (or not homed). Wait until it stops, then check again.' }); return }
+    if (snapPos.current && Math.hypot(snapPos.current.x - laser.pos.x, snapPos.current.y - laser.pos.y) > 0.3) {
+      setOrient({ msg: 'The head moved after this snapshot was taken. Press New snapshot, then check again.' }); return
+    }
     const results = checkOrientation(placed, grid, size, laser.pos, at)
     const { best, current, change } = suggestOrientation(results)
     const mm = (n: number) => `${n.toFixed(0)} mm`
@@ -226,10 +248,13 @@ export function CalibrateModal({ cfg, machine, laser, act, moving, onStop, onClo
   }
 
   const onImage = (w: number, h: number) => {
-    if (saved && (saved.size[0] !== w || saved.size[1] !== h) && placed.length && dirty === false) {
-      setPlaced([]); setAuto('The camera picture has a different size than when it was calibrated, so the saved dots were cleared.')
-    }
-    setSize([w, h])
+    const to: [number, number] = [w, h]
+    const r = reconcile(placed, dotsSize, to)
+    if (r.list !== placed) setPlaced(r.list)
+    if (r.note) setAuto(r.note)
+    setDotsSize(to)
+    setSize(to)
+    snapPos.current = { x: laser.pos.x, y: laser.pos.y }
   }
 
   // The gantry and its cable chain can hide part of the mat: after the head has moved, take a fresh snapshot.
@@ -237,12 +262,14 @@ export function CalibrateModal({ cfg, machine, laser, act, moving, onStop, onClo
   const prev = useRef(status)
   useEffect(() => {
     if (/^(Jog|Run|Home)/.test(prev.current) && status === 'Idle') { setFailed(false); setStamp(Date.now()) }
+    if (status !== 'Idle') setLocating(false) // the head is moving: a check armed before would compare against a stale picture
     prev.current = status
   }, [status])
 
   const canMove = laser.canMove
   const needHome = laser.needHome // homing is on and has not run: the position the controller reports means nothing yet
-  const posOk = machine.connected && !needHome
+  const posOk = machine.connected && !needHome // the position is known: the crosshair and the table can use it
+  const actOk = posOk && machine.status === 'Idle' // and the head is standing still: safe to set the mat position from it
   const [reconnecting, setReconnecting] = useState(false)
   const reconnect = async () => {
     setMoveMsg(''); setReconnecting(true)
@@ -250,7 +277,7 @@ export function CalibrateModal({ cfg, machine, laser, act, moving, onStop, onClo
   }
   const home = async () => { setMoveMsg(''); try { await api.home() } catch (e) { setMoveMsg((e as Error).message) } }
   // The laser is the ground truth: put a dot under the head, say which dot it is, and the mat position follows.
-  const anchorTo = (i: number, j: number) => setGrid({ ...grid, originX: round1(laser.pos.x - i * grid.pitch), originY: round1(laser.pos.y - j * grid.pitch) })
+  const anchorTo = (i: number, j: number) => actOk && setGrid({ ...grid, originX: round1(laser.pos.x - i * grid.pitch), originY: round1(laser.pos.y - j * grid.pitch) })
   const goToDot = async (i: number, j: number) => {
     setMoveMsg('')
     const t = matPoint(grid, i, j)
@@ -339,7 +366,11 @@ export function CalibrateModal({ cfg, machine, laser, act, moving, onStop, onClo
     const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; return !!t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) }
     const down = (e: KeyboardEvent) => {
       if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key === ' ') { e.preventDefault(); if (!space.current) { space.current = true; setSpaceHeld(true) } }
+      if (e.key === ' ') {
+        if ((e.target as HTMLElement | null)?.closest?.('button, a, input, select, textarea, [role="tab"]')) return // Space still presses the focused control
+        e.preventDefault()
+        if (!space.current) { space.current = true; setSpaceHeld(true) }
+      }
       else if (e.key === '+' || e.key === '=') zoomAtRef.current(zoomRef.current * 1.25)
       else if (e.key === '-') zoomAtRef.current(zoomRef.current / 1.25)
       else if (e.key === '0') zoomAtRef.current(1)
@@ -466,7 +497,7 @@ export function CalibrateModal({ cfg, machine, laser, act, moving, onStop, onClo
               <div className="cal-grid">
                 {field('originX', 'Lower-left X', 'mm', 0.1, false, true)}{field('originY', 'Lower-left Y', 'mm', 0.1, false, true)}
               </div>
-              <Button size="sm" disabled={!posOk} onClick={() => anchorTo(0, 0)}>Lower-left dot is under the laser</Button>
+              <Button size="sm" disabled={!actOk} onClick={() => anchorTo(0, 0)}>Lower-left dot is under the laser</Button>
               <p className={`small ${outside ? 'error' : 'muted'}`}>
                 The dots cover X {round1(lo.x)} to {round1(hi.x)} mm and Y {round1(lo.y)} to {round1(hi.y)} mm{outside ? `, which reaches outside the bed (${cfg.bedWidth} × ${cfg.bedHeight} mm)` : ''}.
               </p>
@@ -478,7 +509,7 @@ export function CalibrateModal({ cfg, machine, laser, act, moving, onStop, onClo
               <h4>Orientation</h4>
               <p className="hint small">Home the laser: its head goes to the front-left (X 0, Y 0). If the picture shows it elsewhere, the dots are numbered the wrong way round.</p>
               <div className="row">
-                <Button size="sm" variant={locating ? 'primary' : 'default'} disabled={!posOk || placed.length < 4 || !fit} title={!posOk ? 'Connect and home the laser first' : undefined}
+                <Button size="sm" variant={locating ? 'primary' : 'default'} disabled={!actOk || placed.length < 4 || !fit} title={!actOk ? 'Connect and home the laser, and wait until it stands still' : undefined}
                   onClick={() => { setOrient(null); setLocating(!locating) }}>{locating ? 'Click the laser head in the picture…' : 'Check with the laser'}</Button>
               </div>
               <div className="row">
@@ -512,7 +543,7 @@ export function CalibrateModal({ cfg, machine, laser, act, moving, onStop, onClo
                 <span className="small muted">Check the fit with the laser: send the head to this dot, or tell Burnbox this dot is under the head.</span>
                 <div className="row">
                   <Button size="sm" disabled={!canMove} onClick={() => goToDot(placed[sel].i, placed[sel].j)}>Move laser here</Button>
-                  <Button size="sm" disabled={!posOk} onClick={() => anchorTo(placed[sel].i, placed[sel].j)}>It is under the laser</Button>
+                  <Button size="sm" disabled={!actOk} onClick={() => anchorTo(placed[sel].i, placed[sel].j)}>It is under the laser</Button>
                 </div>
                 {needHome && <span className="small error">The laser is not homed, so its position is unknown. Press Home (top right) first.</span>}
                 {moveMsg && <span className="small error">{moveMsg}</span>}

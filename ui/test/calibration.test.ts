@@ -74,3 +74,11 @@ test('withSource keeps the calibration only while the camera source is unchanged
   assert.equal(withSource(cam, { device: '/dev/video2', url: '' }).activeCalibration, '')
   assert.equal(withSource(cam, { device: '', url: 'http://x/stream' }).calibration, null)
 })
+
+test('rescaleDots scales for the same shape and refuses another shape', async () => {
+  const { rescaleDots } = await import('../src/lib/calibration.ts')
+  const pts = [{ x: 100, y: 50, tag: 'a' }]
+  assert.deepEqual(rescaleDots(pts, [640, 360], [1280, 720]), [{ x: 200, y: 100, tag: 'a' }])
+  assert.equal(rescaleDots(pts, [640, 360], [640, 360]), pts)
+  assert.equal(rescaleDots(pts, [640, 480], [1280, 720]), null)
+})

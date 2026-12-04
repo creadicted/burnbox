@@ -51,6 +51,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const [ticked, setTicked] = useState<Record<number, boolean>>({})
   const [dismissed, setDismissed] = useState('')
   const [zoom, setZoom] = useState(100)
+  const [camFallback, setCamFallback] = useState<string | null>(null) // why the calibrated camera picture is not calibrated
   const [fitKey, setFitKey] = useState(0)
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const full = useRef<Design | null>(null) // the last design uploaded, with raster data
@@ -278,7 +279,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
         <section className="stage">
           <Bed cfg={cfg} job={job} preview={preview} machine={machine} locked={running} frozen={frozen} tool={tool} view={view}
             burn={burnFrac !== null ? info.burn : null} zone={zone} onZone={setZone} canResize={canResize}
-            fitKey={fitKey} onZoom={setZoom} onGoTo={goTo} cameraSrc={cameraSrc}
+            fitKey={fitKey} onZoom={setZoom} onGoTo={goTo} cameraSrc={cameraSrc} camFallback={camFallback} onCamFallback={setCamFallback}
             onMove={(p) => moveJob(p)} onResize={resizeJob} onFile={openFile} />
           <ToolBar tool={tool} onTool={chooseTool}
             camera={view.camera} cameraAvailable={!!cameraSrc} onCamera={() => setView({ camera: !view.camera })}
@@ -291,9 +292,9 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
             {view.camera && cameraSrc && (
               <>
                 {cfg.config.camera?.calibration && (
-                  <button type="button" className={`chip ${view.raw ? '' : 'on'}`} aria-pressed={!view.raw} onClick={() => setView({ raw: !view.raw })}
-                    title={view.raw ? 'Showing the raw camera picture. Click to show it adjusted to the bed.' : 'Showing the calibrated picture. Click to show the raw camera picture.'}>
-                    <IconCamera size={14} />{view.raw ? 'Raw picture' : 'Calibrated'}
+                  <button type="button" className={`chip ${view.raw ? '' : camFallback ? 'bad' : 'on'}`} aria-pressed={!view.raw} onClick={() => setView({ raw: !view.raw })}
+                    title={view.raw ? 'Showing the raw camera picture. Click to show it adjusted to the bed.' : camFallback ? `The calibration could not be applied: ${camFallback}. Showing the raw picture.` : 'Showing the calibrated picture. Click to show the raw camera picture.'}>
+                    <IconCamera size={14} />{view.raw ? 'Raw picture' : camFallback ? 'Raw (not calibrated)' : 'Calibrated'}
                   </button>
                 )}
                 <button type="button" className="chip" onClick={() => setSheet('calibrate')}><IconTarget size={14} />{cfg.config.camera?.calibrations?.length ? 'Calibration' : 'Calibrate'}</button>
