@@ -38,3 +38,7 @@
 .cal-profiles select { height: 32px; width: 240px; flex: none; }
 .cal-name { width: 200px; }
 .cal-laser { display: flex; align-items: center; gap: 6px; }
+.cal-tools { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); flex: none; }
+.cal-tools h4 { margin: 0; }
+.cal-stage svg.locating { cursor: copy; }
+.cal-stage svg.locating .cal-pt { pointer-events: none; }

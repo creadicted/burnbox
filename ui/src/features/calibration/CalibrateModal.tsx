@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type CalibrationProfile, type ConfigResponse, type MachineState } from '../../lib/api'
 import { bedToCam, camToBed, DEFAULT_GRID, fitCamera, matPoint, type CameraCalibration, type MatGrid, type Pair, type Pt } from '../../lib/calibration'
 import { autoMatch, toGray } from '../../lib/dots'
+import { calibrationTable, checkOrientation, copyText, FLIPS, relabel, suggestOrientation, type Flip } from '../../lib/orientation'
 import { Button, IconX, Input, NumField } from '../../components'
 import { LaserMove } from '../workspace/LaserMove'
 import type { Laser } from '../workspace/useLaser'
@@ -64,6 +65,8 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
   const [tab, setTab] = useState<Tab>(first?.calibration.points?.length ? 'dots' : 'mat') // the form first; the list of dots once they are placed
   const [sel, setSel] = useState<number | null>(null)
   const [auto, setAuto] = useState('')
+  const [locating, setLocating] = useState(false) // the next click in the picture marks where the laser head is
+  const [orient, setOrient] = useState<{ msg: string; flip?: Flip } | null>(null)
   const [saving, setSaving] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [panel, setPanel] = useState(true)
@@ -157,9 +160,30 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
     return { x: p.x, y: p.y }
   }
 
+  /** Number the picked dots the other way round (the dots stay where they are; only which mat dot each one is changes). */
+  const flipDots = (f: { fx: boolean; fy: boolean }) => { setPlaced(relabel(placed, grid, f)); setSel(null); setOrient(null) }
+
+  /** The user clicked where the laser head really is: find the numbering of the dots that puts it there. */
+  const locate = (at: Pt) => {
+    setLocating(false)
+    if (!size || !fit || placed.length < 4) return
+    const results = checkOrientation(placed, grid, size, laser.pos, at)
+    const { best, current, change } = suggestOrientation(results)
+    const mm = (n: number) => `${n.toFixed(0)} mm`
+    if (change) setOrient({ msg: `The calibration puts the laser ${mm(current.distMm)} from where you clicked. With the dots numbered as “${best.flip.label}” it is only ${mm(best.distMm)} off.`, flip: best.flip })
+    else if (current.distMm < grid.pitch * 3) setOrient({ msg: `The laser is where the calibration expects it (${mm(current.distMm)} off). The orientation is right.` })
+    else setOrient({ msg: `The calibration puts the laser ${mm(current.distMm)} from where you clicked and no flip makes it match. Check the position of the mat (Mat setup) and that you clicked the laser head.` })
+  }
+
+  const copyTable = async () => {
+    const text = calibrationTable({ name, source: cam.device || cam.url || '', size: size ?? fsize ?? [0, 0], grid, dotMm, fit, dots: placed, laser: { x: laser.pos.x, y: laser.pos.y, homed: posOk } })
+    setAuto((await copyText(text)) ? `Copied the table (${placed.length} dots) to the clipboard.` : 'The browser would not copy. Select the list and copy it by hand.')
+  }
+
   const click = (e: React.MouseEvent) => {
     if (!size || drag.current !== null) return
     const at = toImage(e)
+    if (locating) { locate(at); return }
     if (next) { setPlaced([...placed, { i: next[0], j: next[1], cam: at }]); setSel(placed.length); setTab('dots'); return }
     // All guided points done: snap the click to the nearest predicted mat dot that is still free.
     if (!fit) return
@@ -370,6 +394,10 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
                 {field('pitch', 'Spacing', 'mm', 0.05)}
                 <NumField label="Dot width" unit="mm" aria-label="Dot width" step={0.05} value={dotMm} onChange={(e) => { const v = Number(e.target.value); if (v > 0) setDotMm(v) }} />
               </div>
+              <p className="hint small">
+                Column 1, row 1 is the dot at the <b>front-left</b> of the bed, close to where the head goes when homed (X 0, Y 0). Your camera may show the bed mirrored or turned,
+                so do not go by the picture's lower-left: home the laser and look where the head goes. If it turns out wrong, use the orientation tools on the Dots tab.
+              </p>
               <h4>Position on the bed</h4>
               <p className="hint small">Where the lower-left dot (front-left) sits. Nudge in 0.1 mm steps or move the laser over it.</p>
               <div className="cal-grid">
@@ -383,6 +411,23 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
             </>
           ) : (
             <>
+            <div className="cal-tools">
+              <h4>Orientation</h4>
+              <p className="hint small">Home the laser: its head goes to the front-left (X 0, Y 0). If the picture shows it elsewhere, the dots are numbered the wrong way round.</p>
+              <div className="row">
+                <Button size="sm" variant={locating ? 'primary' : 'default'} disabled={!posOk || placed.length < 4 || !fit} title={!posOk ? 'Connect and home the laser first' : undefined}
+                  onClick={() => { setOrient(null); setLocating(!locating) }}>{locating ? 'Click the laser head in the picture…' : 'Check with the laser'}</Button>
+              </div>
+              <div className="row">
+                <Button size="sm" variant="ghost" disabled={!placed.length} onClick={() => flipDots(FLIPS[1])} title="Swap front and back">Flip rows</Button>
+                <Button size="sm" variant="ghost" disabled={!placed.length} onClick={() => flipDots(FLIPS[2])} title="Swap left and right">Flip columns</Button>
+                <Button size="sm" variant="ghost" disabled={!placed.length} onClick={() => flipDots(FLIPS[3])}>Turn 180°</Button>
+                <span className="grow" />
+                <Button size="sm" variant="ghost" disabled={!placed.length} onClick={copyTable}>Copy table</Button>
+              </div>
+              {orient && <p className="small">{orient.msg}</p>}
+              {orient?.flip && <Button size="sm" variant="primary" onClick={() => flipDots(orient.flip!)}>Apply: {orient.flip.label}</Button>}
+            </div>
             <div className="cal-list" role="list" aria-label="Placed dots">
               {next && <div className="cal-next" role="listitem">Next: <b>{next[0] + 1},{next[1] + 1}</b> <span className="muted">{(() => { const t = matPoint(grid, next[0], next[1]); return `X ${t.x} Y ${t.y} mm` })()}</span></div>}
               {placed.length === 0 && <p className="muted small">No dots yet. Click them in the picture.</p>}
@@ -416,7 +461,9 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
 
         <section className="calm-main">
           <div className="cal-bar">
-            {next ? (
+            {locating ? (
+              <p className="guide-note"><b>Click the laser head in the picture.</b> Burnbox checks whether the dots are numbered the right way round from where it is.</p>
+            ) : next ? (
               <p className="guide-note">Click the dot at <b>{where(grid, next[0], next[1])}</b>. ({placed.length} placed){placed.length >= 4 ? ' With four corners placed you can also press Find all dots.' : ''}</p>
             ) : (
               <p className="guide-note">Guided points done. Press Find all dots to let Burnbox pick up the rest, or click other dots yourself and drag points to correct them.</p>
@@ -441,7 +488,7 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
             <img ref={img} key={stamp} crossOrigin={cors ? 'anonymous' : undefined} src={src0.includes('?') ? src0 : `${src0}?t=${stamp}`} alt="camera snapshot"
               onLoad={(e) => onImage(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} onError={() => (cors ? setCors(false) : setFailed(true))} />
             {size && (
-              <svg ref={svg} viewBox={`0 0 ${size[0]} ${size[1]}`} onClick={click} onPointerMove={move} onPointerUp={drop} role="application" aria-label="Calibration points">
+              <svg ref={svg} className={locating ? 'locating' : ''} viewBox={`0 0 ${size[0]} ${size[1]}`} onClick={click} onPointerMove={move} onPointerUp={drop} role="application" aria-label="Calibration points">
                 {fit && placed.length >= 4 && placed.length < 40 && Array.from({ length: grid.cols * grid.rows }, (_, n) => {
                   const c = bedToCam(fit, matPoint(grid, n % grid.cols, Math.floor(n / grid.cols)))
                   return <circle key={n} cx={c.x} cy={c.y} r={r * 0.3} className="cal-pred" />
