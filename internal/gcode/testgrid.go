@@ -51,6 +51,7 @@ type TestGrid struct {
 	Width    float64       `json:"width"`
 	Height   float64       `json:"height"`
 	Sections []GridSection `json:"sections"`
+	Labels   [][]Point     `json:"labels"` // stroke polylines of the titles, axis names and numbers
 }
 
 // NewTestGrid returns the board for a mode. Both grids run power 10 to 100 %
@@ -87,6 +88,7 @@ func NewTestGrid(mode string) (TestGrid, error) {
 	}
 	g.Width = x - gridSections
 	g.Height = side + gridTop
+	g.Labels = g.labelStrokes()
 	return g, nil
 }
 
@@ -159,8 +161,8 @@ func (g TestGrid) squares(sec GridSection, p Preset, n *int) []string {
 	return out
 }
 
-// labels burns titles, axis names and the power and speed numbers.
-func (g TestGrid) labels(p Preset) []string {
+// labelStrokes lays out the titles, axis names and the power and speed numbers.
+func (g TestGrid) labelStrokes() [][]Point {
 	pitch := g.Cell + g.Gap
 	side := float64(gridSteps)*g.Cell + float64(gridSteps-1)*g.Gap
 	var strokes [][]Point
@@ -179,9 +181,14 @@ func (g TestGrid) labels(p Preset) []string {
 			strokes = append(strokes, TextStrokes(t, s.X-2-TextWidth(t, numHeight), s.Y+float64(r)*pitch+(g.Cell-numHeight)/2, numHeight, false)...)
 		}
 	}
+	return strokes
+}
+
+// labels burns the label strokes.
+func (g TestGrid) labels(p Preset) []string {
 	s := Num(math.Round(labelPower / 100 * p.MaxS))
 	out := []string{"M4 S0 ; labels"}
-	for _, st := range strokes {
+	for _, st := range g.labelStrokes() {
 		out = append(out, "G0 X"+Num(st[0].X)+" Y"+Num(st[0].Y), "G1 F"+Num(labelSpeed)+" S"+s)
 		for _, q := range st[1:] {
 			out = append(out, "G1 X"+Num(q.X)+" Y"+Num(q.Y))

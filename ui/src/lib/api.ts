@@ -125,7 +125,7 @@ export type GridCell = { power: number; speed: number; passes: number }
 /** One grid of squares: cells[row * cols + col], row 0 at the front (fastest), column 0 lowest power. */
 export type GridSection = { mode: 'engrave' | 'cut'; cols: number; rows: number; x: number; y: number; cells: GridCell[] }
 /** Test grid board of one or two sections; squares are `cell` mm with `gap` mm between, `width` x `height` mm with labels. */
-export type TestGrid = { mode: 'engrave' | 'cut' | 'both'; cell: number; gap: number; width: number; height: number; sections: GridSection[] }
+export type TestGrid = { mode: 'engrave' | 'cut' | 'both'; cell: number; gap: number; width: number; height: number; sections: GridSection[]; labels?: Point[][] }
 
 export type Job = {
   name: string
