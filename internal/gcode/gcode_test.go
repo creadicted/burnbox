@@ -124,22 +124,37 @@ func TestOffOperationsAreSkipped(t *testing.T) {
 	}
 }
 
+func gridPreset() Preset {
+	return Preset{MaxS: 1000, TravelSpeed: 6000, LineInterval: 0.1,
+		Cut: Op{Power: 100, Speed: 200, Passes: 2}, Score: Op{Power: 35, Speed: 3000, Passes: 1}}
+}
+
 func TestTestGrid(t *testing.T) {
+	p := gridPreset()
 	for mode, sections := range map[string]int{"engrave": 1, "cut": 1, "both": 2} {
-		g, err := NewTestGrid(mode)
-		if err != nil || len(g.Sections) != sections {
+		g, err := NewTestGrid(mode, p)
+		if err != nil || len(g.Sections) != sections || g.Round != 1 {
 			t.Fatalf("%s: %v %d", mode, err, len(g.Sections))
 		}
 		for _, s := range g.Sections {
-			if len(s.Cells) != 100 || s.Cells[0].Power != 10 || s.Cells[9].Power != 100 || s.Cells[0].Passes != 1 {
-				t.Fatalf("%s: bad cells %+v", mode, s.Cells[:2])
+			if len(s.Cells) != 25 || s.Cols != 5 || s.Rows != 5 {
+				t.Fatalf("%s: %d cells", mode, len(s.Cells))
 			}
-			top, bottom := s.Cells[90].Speed, s.Cells[0].Speed // top row is the slowest
-			if s.Mode == "engrave" && (top != 1500 || bottom != 15000) || s.Mode == "cut" && (top != 120 || bottom != 1200) {
+			top, bottom := s.Cells[20].Speed, s.Cells[0].Speed // top row is the slowest
+			if top >= bottom {
 				t.Fatalf("%s %s: speeds %v..%v", mode, s.Mode, top, bottom)
+			}
+			if s.Mode == "engrave" && (s.Cells[0].Power != 5 || s.Cells[2].Power != 35 || s.Cells[4].Power != 65 || s.Cells[12].Speed != 3000) {
+				t.Fatalf("engrave not centred on the material: %+v", s.Cells[:5])
+			}
+			if s.Mode == "cut" && (s.ColAxis != "passes" || s.Cells[0].Passes != 1 || s.Cells[4].Passes != 5 || s.Cells[0].Power != 100 || s.Cells[12].Speed != 200) {
+				t.Fatalf("cut not centred on the material: %+v", s.Cells[:5])
 			}
 		}
 		w, h := g.Size()
+		if w > 120 || h > 60 {
+			t.Fatalf("%s: board %v x %v mm is not small", mode, w, h)
+		}
 		if len(g.Labels) == 0 {
 			t.Fatalf("%s: no label strokes", mode)
 		}
@@ -150,7 +165,7 @@ func TestTestGrid(t *testing.T) {
 				}
 			}
 		}
-		lines := g.Generate(Preset{MaxS: 1000, TravelSpeed: 6000, LineInterval: 0.1})
+		lines := g.Generate(p)
 		a := Analyze(lines, 6000)
 		if a.Bounds.MinX < -0.01 || a.Bounds.MinY < -0.01 || a.Bounds.MaxX > w+0.01 || a.Bounds.MaxY > h+0.01 {
 			t.Fatalf("%s: bounds %+v exceed %v x %v", mode, a.Bounds, w, h)
@@ -159,10 +174,69 @@ func TestTestGrid(t *testing.T) {
 			t.Fatalf("%s: labels missing, bounds %+v", mode, a.Bounds)
 		}
 	}
-	if g, _ := NewTestGrid("both"); g.Sections[0].Mode != "cut" || g.Width > 300 {
+	if g, _ := NewTestGrid("both", p); g.Sections[0].Mode != "cut" {
 		t.Fatalf("both layout: %+v", g.Sections[0].Mode)
 	}
-	if _, err := NewTestGrid("x"); err == nil {
+	if _, err := NewTestGrid("x", p); err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+func TestTestGridLimits(t *testing.T) {
+	p := gridPreset()
+	p.Score.Power = 90 // near the top: the window slides down instead of passing 100 %
+	g, _ := NewTestGrid("engrave", p)
+	if c := g.Sections[0].Cells; c[4].Power != 100 || c[0].Power != 40 {
+		t.Fatalf("powers not kept within 100 %%: %v..%v", c[0].Power, c[4].Power)
+	}
+	p.Cut.Passes = 9
+	g, _ = NewTestGrid("cut", p)
+	if c := g.Sections[0].Cells; c[0].Passes != 7 || c[4].Passes != 11 {
+		t.Fatalf("passes %v..%v", c[0].Passes, c[4].Passes)
+	}
+}
+
+func TestRefineTestGrid(t *testing.T) {
+	g, _ := NewTestGrid("engrave", gridPreset())
+	s := g.Sections[0]
+	// A square in the middle: both steps halve, the pick is the centre of the next round.
+	spec, err := g.Refine(0, 1*5+2) // row 1, column 2
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.PowerStep != 8 || spec.SpeedRatio >= s.SpeedRatio || spec.Power != s.Cells[7].Power || spec.Speed != s.Cells[7].Speed {
+		t.Fatalf("refine: %+v", spec)
+	}
+	next := BuildTestGrid([]SectionSpec{spec}, 2)
+	if c := next.Sections[0].Cells; c[12].Power != spec.Power || c[12].Speed != spec.Speed || c[1].Power-c[0].Power != 8 {
+		t.Fatalf("next round not centred or not finer: %+v", c[:3])
+	}
+	if next.Round != 2 || next.Mode != "engrave" {
+		t.Fatalf("round %d mode %s", next.Round, next.Mode)
+	}
+	// A square on the right edge, below 100 %: the power step stays so the range reaches past it.
+	spec, _ = g.Refine(0, 4)
+	if spec.PowerStep != s.PowerStep {
+		t.Fatalf("edge: power step %v changed", spec.PowerStep)
+	}
+	// 100 % cannot be passed: refine as usual.
+	p := gridPreset()
+	p.Score.Power = 90
+	top, _ := NewTestGrid("engrave", p)
+	if spec, _ = top.Refine(0, 4); spec.PowerStep >= top.Sections[0].PowerStep {
+		t.Fatalf("at 100 %% the step should halve, got %v", spec.PowerStep)
+	}
+	// Cut: passes stay whole numbers and the picked count is the centre.
+	cg, _ := NewTestGrid("cut", gridPreset())
+	spec, _ = cg.Refine(0, 4) // 5 passes, the right edge
+	next = BuildTestGrid([]SectionSpec{spec}, 2)
+	if c := next.Sections[0].Cells; c[0].Passes != 3 || c[4].Passes != 7 {
+		t.Fatalf("cut passes %v..%v", c[0].Passes, c[4].Passes)
+	}
+	if _, err := g.Refine(3, 0); err == nil {
+		t.Fatal("expected an error for a missing grid")
+	}
+	if _, err := g.Refine(0, 99); err == nil {
+		t.Fatal("expected an error for a missing square")
 	}
 }
