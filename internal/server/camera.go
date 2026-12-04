@@ -36,6 +36,27 @@ type CameraCalibration struct {
 	K1   float64    `json:"k1"`
 	K2   float64    `json:"k2"`
 	RMS  float64    `json:"rms"` // fit error, mm
+	// What the fit came from, so the calibration can be opened and edited again.
+	Grid   *CalibrationGrid `json:"grid,omitempty"`
+	Points []CalibrationDot `json:"points,omitempty"`
+}
+
+// CalibrationGrid describes the printed mat the points belong to.
+type CalibrationGrid struct {
+	Cols    int     `json:"cols"`
+	Rows    int     `json:"rows"`
+	Pitch   float64 `json:"pitch"`   // mm between dots
+	OriginX float64 `json:"originX"` // bed position of the lower-left dot, mm
+	OriginY float64 `json:"originY"`
+	Dot     float64 `json:"dot"` // dot width, mm
+}
+
+// CalibrationDot is one picked dot: its place on the mat and where it is in the camera frame.
+type CalibrationDot struct {
+	I int     `json:"i"`
+	J int     `json:"j"`
+	X float64 `json:"x"` // camera pixels
+	Y float64 `json:"y"`
 }
 
 func (c *CameraCalibration) validate() error {
@@ -49,6 +70,26 @@ func (c *CameraCalibration) validate() error {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return errors.New("camera calibration has invalid numbers")
 		}
+	}
+	if g := c.Grid; g != nil {
+		if g.Cols < 2 || g.Rows < 2 || g.Cols > 100 || g.Rows > 100 || g.Pitch <= 0 || g.Pitch > 100 || g.Dot < 0 || g.Dot > 100 {
+			return errors.New("camera calibration mat is out of range")
+		}
+		for _, v := range []float64{g.OriginX, g.OriginY} {
+			if math.IsNaN(v) || math.IsInf(v, 0) {
+				return errors.New("camera calibration mat has invalid numbers")
+			}
+		}
+		if len(c.Points) > g.Cols*g.Rows {
+			return errors.New("camera calibration has more points than the mat has dots")
+		}
+		for _, p := range c.Points {
+			if p.I < 0 || p.I >= g.Cols || p.J < 0 || p.J >= g.Rows || math.IsNaN(p.X) || math.IsNaN(p.Y) || math.IsInf(p.X, 0) || math.IsInf(p.Y, 0) {
+				return errors.New("camera calibration has an invalid point")
+			}
+		}
+	} else if len(c.Points) > 0 {
+		return errors.New("camera calibration points need the mat description")
 	}
 	return nil
 }

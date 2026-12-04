@@ -10,18 +10,20 @@ export interface SheetProps {
   actions?: ReactNode
   onClose: () => void
   wide?: boolean
+  /** Uses the whole area, for tools with a large picture such as the camera calibration. */
+  full?: boolean
   children: ReactNode
 }
 
 /** Full-area sheet over the workspace (machine setup, settings guide). Escape closes it. */
-export function Sheet({ title, actions, onClose, wide, children }: SheetProps) {
+export function Sheet({ title, actions, onClose, wide, full, children }: SheetProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
   return (
-    <div className={cx('bb-sheet', wide && 'bb-sheet--wide')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}
+    <div className={cx('bb-sheet', wide && 'bb-sheet--wide', full && 'bb-sheet--full')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="bb-sheet__in">
         <div className="bb-sheet__head">

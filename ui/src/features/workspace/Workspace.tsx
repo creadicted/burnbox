@@ -17,6 +17,7 @@ import { StatusBar } from './StatusBar'
 import { ToolBar, type Tool } from './ToolBar'
 import { TopBar, type Step } from './TopBar'
 import { useLaser } from './useLaser'
+import { CalibrateModal } from '../calibration/CalibrateModal'
 import './workspace.css'
 
 type Props = { cfg: ConfigResponse; machine: MachineState; onCfg: (c: ConfigResponse) => void }
@@ -41,7 +42,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const [tool, setTool] = useState<Tool>('select')
   const [view, setViewState] = useState<BedView>(loadView)
   const [zone, setZone] = useState<Zone | null>(null)
-  const [sheet, setSheet] = useState<null | 'machine' | 'material' | 'guide' | 'settings'>(!cfg.setUp ? 'machine' : null)
+  const [sheet, setSheet] = useState<null | 'machine' | 'material' | 'guide' | 'settings' | 'calibrate'>(!cfg.setUp ? 'machine' : null)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('device')
   const [guideTab, setGuideTab] = useState<GuideTab>('basics')
   const [guideSetting, setGuideSetting] = useState<string | undefined>()
@@ -318,13 +319,16 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
 
       {sheet === 'machine' && (
         <MachineSheet cfg={cfg} machine={machine} firstRun={!cfg.setUp} onClose={() => setSheet(null)} onSaved={onCfg}
-          onSettings={(k) => { setSettingsTab(k); setSheet('settings') }} onNotify={notify} />
+          onSettings={(k) => { setSettingsTab(k); setSheet('settings') }} onCalibrate={() => setSheet('calibrate')} onNotify={notify} />
       )}
       {sheet === 'material' && (
         <MaterialSheet cfg={cfg} initial={editMat} running={running} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={notify} />
       )}
       {sheet === 'settings' && (
-        <SettingsSheet cfg={cfg} machine={machine} initialTab={settingsTab} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={(m) => notify(m)} />
+        <SettingsSheet cfg={cfg} machine={machine} initialTab={settingsTab} onClose={() => setSheet(null)} onCalibrate={() => setSheet('calibrate')} onSaved={onCfg} onNotify={(m) => notify(m)} />
+      )}
+      {sheet === 'calibrate' && (
+        <CalibrateModal cfg={cfg} machine={machine} laser={laser} act={act} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={notify} />
       )}
       {sheet === 'guide' && (
         <SettingsGuide cfg={cfg} machine={machine} job={job} initialTab={guideTab} initialSetting={guideSetting} onClose={() => setSheet(null)} onCfg={onCfg}

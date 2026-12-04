@@ -13,12 +13,13 @@ type Props = {
   onClose: () => void
   onSaved: (c: ConfigResponse) => void
   onSettings: (kind: 'device' | 'app') => void
+  onCalibrate: () => void
   onNotify: (msg: string, error?: boolean) => void
 }
 
 type Draft = { cfg: Config }
 
-export function MachineSheet({ cfg, machine, firstRun, onClose, onSaved, onSettings, onNotify }: Props) {
+export function MachineSheet({ cfg, machine, firstRun, onClose, onSaved, onSettings, onCalibrate, onNotify }: Props) {
   const [d, setD] = useState<Draft>({ cfg: cfg.config })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -45,7 +46,7 @@ export function MachineSheet({ cfg, machine, firstRun, onClose, onSaved, onSetti
       </>}>
       <div className="cols">
         <LaserColumn d={d} setD={setD} machine={machine} running={running} onNotify={onNotify} />
-        <CameraColumn d={d} setD={setD} />
+        <CameraColumn d={d} setD={setD} onCalibrate={dirty || firstRun ? undefined : onCalibrate} />
       </div>
       <div className="sheet-foot">
         {error && <span className="error small">{error}</span>}
@@ -139,7 +140,7 @@ function LaserColumn({ d, setD, machine: m, running, onNotify }: ColProps & { ma
   )
 }
 
-function CameraColumn({ d, setD }: ColProps) {
+function CameraColumn({ d, setD, onCalibrate }: ColProps & { onCalibrate?: () => void }) {
   const [cams, setCams] = useState<CameraDevice[]>([])
   const [stamp, setStamp] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -179,6 +180,12 @@ function CameraColumn({ d, setD }: ColProps) {
             onChange={(e) => setD({ ...d, cfg: { ...d.cfg, camera: withSource(cam, { device: '', url: e.target.value }) } })}
             onBlur={() => cam.url && pick({ ...cam, device: '' })} />
         </label>
+      )}
+      {(cam.device || cam.url) && (
+        <div className="row" style={{ marginTop: 10 }}>
+          <Button size="sm" disabled={!onCalibrate} onClick={onCalibrate}>{cam.calibration ? 'Edit calibration…' : 'Calibrate camera…'}</Button>
+          {!onCalibrate && <span className="small muted">Save first.</span>}
+        </div>
       )}
     </div>
   )

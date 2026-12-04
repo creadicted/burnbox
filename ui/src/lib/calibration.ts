@@ -17,6 +17,9 @@ export type CameraCalibration = {
   k2: number
   /** Root-mean-square error of the fit in mm. */
   rms: number
+  /** The mat and the picked dots the fit came from, kept so the calibration can be edited later. */
+  grid?: MatGrid & { dot: number }
+  points?: { i: number; j: number; x: number; y: number }[]
 }
 
 export type MatGrid = { cols: number; rows: number; pitch: number; originX: number; originY: number }
@@ -82,10 +85,11 @@ export function bedToCam(c: CameraCalibration, p: Pt): Pt {
 }
 
 /** A calibration only describes the camera it was made for: keep it only while the source stays the same. */
-export function withSource<T extends { device?: string; url?: string; calibration?: CameraCalibration }>(cam: T, patch: Partial<T>): T {
+export function withSource<T extends { device?: string; url?: string; calibration?: CameraCalibration | null }>(cam: T, patch: Partial<T>): T {
   const next = { ...cam, ...patch }
   const same = (next.device ?? '') === (cam.device ?? '') && (next.url ?? '') === (cam.url ?? '')
-  return { ...next, calibration: same ? cam.calibration : undefined }
+  // null, not undefined: the server merges a saved config into the stored one, so a missing key would keep the old calibration
+  return { ...next, calibration: same ? cam.calibration : null }
 }
 
 /** Solve A x = b by Gaussian elimination with partial pivoting. Returns null for a singular system. */

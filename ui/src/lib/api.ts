@@ -43,7 +43,7 @@ export type UIPrefs = {
   cameraRotate: boolean
 }
 
-export type CameraConfig = { device?: string; url?: string; width?: number; height?: number; fps?: number; calibration?: CameraCalibration }
+export type CameraConfig = { device?: string; url?: string; width?: number; height?: number; fps?: number; calibration?: CameraCalibration | null }
 
 export type Config = {
   listen: string

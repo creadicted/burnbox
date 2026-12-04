@@ -7,3 +7,4 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 export const Wide: Story = { args: { wide: true } }
+export const Full: Story = { args: { full: true } }

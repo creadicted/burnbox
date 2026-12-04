@@ -6,7 +6,7 @@ import { withSource } from '../../lib/calibration'
 import { useFresh } from './useFresh'
 import './setup.css'
 
-export function CameraStep({ draft, setDraft }: DraftProps) {
+export function CameraStep({ draft, setDraft, onCalibrate }: DraftProps & { onCalibrate?: () => void }) {
   const [cams, setCams] = useState<CameraDevice[] | null>(null)
   const [stamp, setStamp] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -63,6 +63,14 @@ export function CameraStep({ draft, setDraft }: DraftProps) {
           <Button variant="ghost" size="sm" onClick={() => setShowInternal(!showInternal)}>
             {showInternal ? 'Hide' : 'Show'} {hiddenCount} built-in video device{hiddenCount === 1 ? '' : 's'}
           </Button>
+        )}
+        {(cam.device || cam.url) && (
+          <div className="row">
+            <Button size="sm" disabled={!onCalibrate} onClick={onCalibrate}>{cam.calibration ? 'Edit calibration…' : 'Calibrate camera…'}</Button>
+            <span className="small muted">
+              {!onCalibrate ? 'Save the camera first.' : cam.calibration ? `Calibrated, error ${cam.calibration.rms.toFixed(2)} mm.` : 'Straightens the picture onto the bed using the calibration mat.'}
+            </span>
+          </div>
         )}
         <Field label="Or a camera URL">
           <Input

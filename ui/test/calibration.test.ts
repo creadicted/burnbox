@@ -69,6 +69,6 @@ test('withSource keeps the calibration only while the camera source is unchanged
   const { withSource } = await import('../src/lib/calibration.ts')
   const cam = { device: '/dev/video0', url: '', calibration: truth }
   assert.equal(withSource(cam, { device: '/dev/video0', url: '' }).calibration, truth)
-  assert.equal(withSource(cam, { device: '/dev/video2', url: '' }).calibration, undefined)
-  assert.equal(withSource(cam, { device: '', url: 'http://x/stream' }).calibration, undefined)
+  assert.equal(withSource(cam, { device: '/dev/video2', url: '' }).calibration, null)
+  assert.equal(withSource(cam, { device: '', url: 'http://x/stream' }).calibration, null)
 })
