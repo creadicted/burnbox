@@ -88,7 +88,9 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
     JSON.stringify([g.cols, g.rows, g.pitch, g.originX, g.originY, dot, pts.map((p) => [p.i, p.j, p.x, p.y])])
   const now = sig(grid, dotMm, placed.map((p) => ({ i: p.i, j: p.j, x: p.cam.x, y: p.cam.y })))
   const was = saved?.grid && saved.points ? sig(saved.grid, saved.grid.dot, saved.points) : null
-  const dirty = (placed.length > 0 && now !== was) || (!!prof && name.trim() !== prof.name)
+  const dotsDirty = placed.length > 0 && now !== was
+  const nameDirty = !!prof && name.trim() !== prof.name
+  const dirty = dotsDirty || nameDirty
 
   const close = () => { if (!dirty || window.confirm('Discard the calibration changes?')) onClose() }
 
@@ -102,8 +104,16 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
   }
   const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
+  /** Rename the profile being edited; the calibration itself (and so the need for dots) is untouched. */
+  const rename = async () => {
+    const nm = name.trim()
+    if (!prof || !nm) return
+    if (await persist(profiles.map((p) => (p.id === prof.id ? { ...p, name: nm } : p)), activeId, `Renamed to “${nm}”`)) setName(nm)
+  }
+
   /** Save the dots on screen: into the profile being edited, or as a new profile (which then becomes the one in use). */
   const save = async (asNew: boolean) => {
+    if (!asNew && prof && !dotsDirty) return rename()
     if (!fit) return
     const calibration: CameraCalibration = { ...fit, grid: { ...grid, dot: dotMm }, points: placed.map((p) => ({ i: p.i, j: p.j, x: p.cam.x, y: p.cam.y })) }
     const nm = name.trim() || `Calibration ${profiles.length + 1}`
@@ -324,7 +334,9 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
           {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === activeId ? ' (in use)' : ''}</option>)}
           <option value="__new">＋ New profile</option>
         </select>
-        <Input aria-label="Profile name" className="cal-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        <Input aria-label="Profile name" className="cal-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && nameDirty && !dotsDirty && name.trim()) { e.preventDefault(); void rename() } }} />
+        {nameDirty && !dotsDirty && <Button size="sm" disabled={saving || !name.trim()} onClick={rename}>Rename</Button>}
         {prof && (prof.id === activeId
           ? <span className="small ok">In use</span>
           : <Button size="sm" disabled={saving || dirty} title={dirty ? 'Save or discard the changes first' : undefined} onClick={useProfile}>Use this profile</Button>)}
@@ -333,7 +345,7 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
         <span className="grow" />
         {dirty && <span className="small muted">Unsaved changes</span>}
         {prof && <Button size="sm" disabled={placed.length < 4 || !fit || saving} onClick={() => save(true)}>Save as new</Button>}
-        <Button variant="primary" disabled={placed.length < 4 || !fit || saving || (!!prof && !dirty)} onClick={() => save(false)}>{saving ? 'Saving…' : prof ? 'Save changes' : 'Save profile'}</Button>
+        <Button variant="primary" disabled={saving || (!!prof && !dirty) || (dotsDirty || !prof ? placed.length < 4 || !fit : !name.trim())} onClick={() => save(false)}>{saving ? 'Saving…' : prof ? 'Save changes' : 'Save profile'}</Button>
       </div>
       <div className={`calm ${panel ? '' : 'nopanel'}`}>
         {panel && <aside className="calm-side">
