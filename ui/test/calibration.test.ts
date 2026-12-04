@@ -67,8 +67,10 @@ test('strong lens distortion round-trips to a fraction of a pixel', () => {
 
 test('withSource keeps the calibration only while the camera source is unchanged', async () => {
   const { withSource } = await import('../src/lib/calibration.ts')
-  const cam = { device: '/dev/video0', url: '', calibration: truth }
+  const cam = { device: '/dev/video0', url: '', calibration: truth, activeCalibration: 'a' }
   assert.equal(withSource(cam, { device: '/dev/video0', url: '' }).calibration, truth)
+  assert.equal(withSource(cam, { device: '/dev/video0', url: '' }).activeCalibration, 'a')
   assert.equal(withSource(cam, { device: '/dev/video2', url: '' }).calibration, null)
+  assert.equal(withSource(cam, { device: '/dev/video2', url: '' }).activeCalibration, '')
   assert.equal(withSource(cam, { device: '', url: 'http://x/stream' }).calibration, null)
 })

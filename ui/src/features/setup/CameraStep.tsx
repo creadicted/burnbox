@@ -66,9 +66,9 @@ export function CameraStep({ draft, setDraft, onCalibrate }: DraftProps & { onCa
         )}
         {(cam.device || cam.url) && (
           <div className="row">
-            <Button size="sm" disabled={!onCalibrate} onClick={onCalibrate}>{cam.calibration ? 'Edit calibration…' : 'Calibrate camera…'}</Button>
+            <Button size="sm" disabled={!onCalibrate} onClick={onCalibrate}>{cam.calibrations?.length ? 'Calibration profiles…' : 'Calibrate camera…'}</Button>
             <span className="small muted">
-              {!onCalibrate ? 'Save the camera first.' : cam.calibration ? `Calibrated, error ${cam.calibration.rms.toFixed(2)} mm.` : 'Straightens the picture onto the bed using the calibration mat.'}
+              {!onCalibrate ? 'Save the camera first.' : cam.calibration ? `In use: ${cam.calibrations?.find((p) => p.id === cam.activeCalibration)?.name ?? 'calibration'}, error ${cam.calibration.rms.toFixed(2)} mm.` : cam.calibrations?.length ? `${cam.calibrations.length} saved, none in use.` : 'Straightens the picture onto the bed using the calibration mat.'}
             </span>
           </div>
         )}

@@ -116,10 +116,11 @@ func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err)
 		return
 	}
-	if err := cfg.Camera.Calibration.validate(); err != nil {
+	if err := cfg.Camera.validateCalibrations(); err != nil {
 		fail(w, 400, err)
 		return
 	}
+	cfg.Camera.deriveCalibration() // whatever Calibration the client sent is ignored: the active profile decides
 	if err := cfg.validateDevice(); err != nil {
 		fail(w, 400, err)
 		return

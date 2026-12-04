@@ -34,3 +34,7 @@
 .cal-row button { border: 0; background: none; color: var(--muted); padding: 0; display: grid; place-items: center; cursor: pointer; }
 .cal-row button:hover { color: var(--ink); }
 @media (max-width: 900px) { .calm { grid-template-columns: 1fr; overflow: auto; } .calm-side { border-right: 0; border-bottom: 1px solid var(--line); } }
+.cal-profiles { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; flex: none; }
+.cal-profiles select { height: 32px; width: 240px; flex: none; }
+.cal-name { width: 200px; }
+.cal-laser { display: flex; align-items: center; gap: 6px; }

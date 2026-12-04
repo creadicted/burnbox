@@ -84,12 +84,16 @@ export function bedToCam(c: CameraCalibration, p: Pt): Pt {
   return { x: n.x * s + w / 2, y: n.y * s + h / 2 }
 }
 
-/** A calibration only describes the camera it was made for: keep it only while the source stays the same. */
-export function withSource<T extends { device?: string; url?: string; calibration?: CameraCalibration | null }>(cam: T, patch: Partial<T>): T {
+/**
+ * A calibration only describes the camera it was made for: when the source changes the active profile is dropped
+ * (the profiles themselves are kept, so they can be picked again).
+ */
+export function withSource<T extends { device?: string; url?: string; calibration?: CameraCalibration | null; activeCalibration?: string }>(cam: T, patch: Partial<T>): T {
   const next = { ...cam, ...patch }
   const same = (next.device ?? '') === (cam.device ?? '') && (next.url ?? '') === (cam.url ?? '')
-  // null, not undefined: the server merges a saved config into the stored one, so a missing key would keep the old calibration
-  return { ...next, calibration: same ? cam.calibration : null }
+  if (same) return next
+  // null and '' rather than undefined: the server merges a saved config into the stored one, so a missing key would keep the old value
+  return { ...next, calibration: null, activeCalibration: '' }
 }
 
 /** Solve A x = b by Gaussian elimination with partial pivoting. Returns null for a singular system. */

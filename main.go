@@ -81,5 +81,6 @@ func loadConfig(p string) (server.Config, error) {
 	}
 	err = json.Unmarshal(b, &cfg)
 	cfg.MigratePresets()
+	cfg.Camera.MigrateCalibration()
 	return cfg, err
 }

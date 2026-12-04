@@ -43,7 +43,14 @@ export type UIPrefs = {
   cameraRotate: boolean
 }
 
-export type CameraConfig = { device?: string; url?: string; width?: number; height?: number; fps?: number; calibration?: CameraCalibration | null }
+export type CameraConfig = { device?: string; url?: string; width?: number; height?: number; fps?: number; /** The active profile's calibration, derived by the server. */
+  calibration?: CameraCalibration | null
+  /** Saved calibration profiles and the ID of the one in use. Always send both, the server merges what it gets into the stored config. */
+  calibrations?: CalibrationProfile[]
+  activeCalibration?: string
+}
+
+export type CalibrationProfile = { id: string; name: string; source?: string; saved?: string; calibration: CameraCalibration }
 
 export type Config = {
   listen: string

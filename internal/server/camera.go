@@ -25,8 +25,75 @@ type CameraConfig struct {
 	Width  int    `json:"width,omitempty"`
 	Height int    `json:"height,omitempty"`
 	FPS    int    `json:"fps,omitempty"`
-	// Calibration maps the raw camera frame onto the bed; the UI fits and applies it.
-	Calibration *CameraCalibration `json:"calibration,omitempty"`
+	// Calibrations are the saved profiles; ActiveCalibration is the ID of the one in use. Calibration is
+	// the active profile's calibration, derived on every save and load so the UI can read it directly.
+	Calibrations      []CalibrationProfile `json:"calibrations,omitempty"`
+	ActiveCalibration string               `json:"activeCalibration,omitempty"`
+	Calibration       *CameraCalibration   `json:"calibration,omitempty"`
+}
+
+const maxCalibrationProfiles = 20
+
+// CalibrationProfile is one named calibration, so older ones are kept when a new one is made.
+type CalibrationProfile struct {
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Source      string            `json:"source,omitempty"` // camera device or URL it was made for
+	Saved       string            `json:"saved,omitempty"`  // RFC 3339 time of the last save
+	Calibration CameraCalibration `json:"calibration"`
+}
+
+// Source names what the camera is: the device path or the URL.
+func (c CameraConfig) Source() string {
+	if c.Device != "" {
+		return c.Device
+	}
+	return c.URL
+}
+
+// MigrateCalibration turns a calibration saved before profiles existed into the first profile.
+func (c *CameraConfig) MigrateCalibration() {
+	if len(c.Calibrations) == 0 && c.Calibration != nil {
+		c.Calibrations = []CalibrationProfile{{ID: "default", Name: "Calibration", Source: c.Source(), Calibration: *c.Calibration}}
+		c.ActiveCalibration = "default"
+	}
+	c.deriveCalibration()
+}
+
+// deriveCalibration sets Calibration from the active profile (nil when none is active).
+func (c *CameraConfig) deriveCalibration() {
+	c.Calibration = nil
+	for _, p := range c.Calibrations {
+		if p.ID == c.ActiveCalibration {
+			cal := p.Calibration
+			c.Calibration = &cal
+		}
+	}
+}
+
+func (c CameraConfig) validateCalibrations() error {
+	if len(c.Calibrations) > maxCalibrationProfiles {
+		return fmt.Errorf("at most %d calibration profiles", maxCalibrationProfiles)
+	}
+	seen := map[string]bool{}
+	for i := range c.Calibrations {
+		p := &c.Calibrations[i]
+		p.Name = strings.TrimSpace(p.Name)
+		switch {
+		case p.ID == "" || len(p.ID) > 64 || seen[p.ID]:
+			return errors.New("calibration profiles need unique IDs")
+		case p.Name == "" || len(p.Name) > 60:
+			return errors.New("calibration profile names must be 1 to 60 characters")
+		}
+		seen[p.ID] = true
+		if err := p.Calibration.validate(); err != nil {
+			return err
+		}
+	}
+	if c.ActiveCalibration != "" && !seen[c.ActiveCalibration] {
+		return errors.New("the active calibration profile does not exist")
+	}
+	return nil
 }
 
 // CameraCalibration is stored as the UI computed it (see ui/src/lib/calibration.ts).

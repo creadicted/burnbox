@@ -46,3 +46,46 @@ func TestCameraCalibrationMatValidate(t *testing.T) {
 		t.Fatal("zero pitch accepted")
 	}
 }
+
+func TestCalibrationProfiles(t *testing.T) {
+	cal := CameraCalibration{Size: [2]float64{640, 480}, H: make([]float64, 9), RMS: 0.4}
+	other := CameraCalibration{Size: [2]float64{640, 480}, H: make([]float64, 9), RMS: 0.9}
+
+	// a calibration saved before profiles existed becomes the first, active profile
+	old := CameraConfig{Device: "/dev/video0", Calibration: &cal}
+	old.MigrateCalibration()
+	if len(old.Calibrations) != 1 || old.ActiveCalibration != "default" || old.Calibration == nil || old.Calibrations[0].Source != "/dev/video0" {
+		t.Fatalf("migration: %+v", old)
+	}
+
+	c := CameraConfig{
+		Calibrations:      []CalibrationProfile{{ID: "a", Name: " Wide ", Calibration: cal}, {ID: "b", Name: "Narrow", Calibration: other}},
+		ActiveCalibration: "b",
+	}
+	if err := c.validateCalibrations(); err != nil {
+		t.Fatalf("valid profiles rejected: %v", err)
+	}
+	if c.Calibrations[0].Name != "Wide" {
+		t.Fatalf("name not trimmed: %q", c.Calibrations[0].Name)
+	}
+	c.deriveCalibration()
+	if c.Calibration == nil || c.Calibration.RMS != 0.9 {
+		t.Fatalf("active profile not derived: %+v", c.Calibration)
+	}
+	c.ActiveCalibration = ""
+	c.deriveCalibration()
+	if c.Calibration != nil {
+		t.Fatal("no active profile should mean no calibration")
+	}
+
+	for name, bad := range map[string]CameraConfig{
+		"duplicate id":    {Calibrations: []CalibrationProfile{{ID: "a", Name: "x", Calibration: cal}, {ID: "a", Name: "y", Calibration: cal}}},
+		"empty name":      {Calibrations: []CalibrationProfile{{ID: "a", Name: " ", Calibration: cal}}},
+		"unknown active":  {Calibrations: []CalibrationProfile{{ID: "a", Name: "x", Calibration: cal}}, ActiveCalibration: "zzz"},
+		"bad calibration": {Calibrations: []CalibrationProfile{{ID: "a", Name: "x", Calibration: CameraCalibration{}}}},
+	} {
+		if bad.validateCalibrations() == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}

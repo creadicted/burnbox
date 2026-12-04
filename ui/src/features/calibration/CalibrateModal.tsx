@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, type ConfigResponse, type MachineState } from '../../lib/api'
+import { api, type CalibrationProfile, type ConfigResponse, type MachineState } from '../../lib/api'
 import { bedToCam, camToBed, DEFAULT_GRID, fitCamera, matPoint, type CameraCalibration, type MatGrid, type Pair, type Pt } from '../../lib/calibration'
 import { autoMatch, toGray } from '../../lib/dots'
-import { Button, IconX, NumField } from '../../components'
+import { Button, IconX, Input, NumField } from '../../components'
 import { LaserMove } from '../workspace/LaserMove'
 import type { Laser } from '../workspace/useLaser'
 import '../guide/guide.css'
 import './calibrate.css'
 
 type Placed = { i: number; j: number; cam: Pt }
-type Tab = 'mat' | 'dots'
+type Tab = 'mat' | 'dots' | 'laser'
 
 /** Mat points to click, in order: the four corners first (a plain perspective fix), then points that pin down the lens curvature. */
 const queue = (g: MatGrid): [number, number][] => {
@@ -40,19 +40,28 @@ type Props = {
  */
 export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onNotify }: Props) {
   const cam = cfg.config.camera ?? {}
-  const saved = cam.calibration
+  const profiles = cam.calibrations ?? []
+  const activeId = cam.activeCalibration ?? ''
   const src0 = cam.device ? '/api/camera/snapshot' : cam.url
   const [stamp, setStamp] = useState(() => Date.now())
   const [size, setSize] = useState<[number, number] | null>(null)
   const [failed, setFailed] = useState(false)
   const [cors, setCors] = useState(true) // read pixels for auto-detection; some network cameras only load without it
-  const [grid, setGrid] = useState<MatGrid>(() => saved?.grid
-    ? { cols: saved.grid.cols, rows: saved.grid.rows, pitch: saved.grid.pitch, originX: saved.grid.originX, originY: saved.grid.originY }
+  // Which profile is being edited (null: a new one that is not saved yet). Starts with the one in use.
+  const first = profiles.find((p) => p.id === activeId) ?? profiles[0]
+  const [editId, setEditId] = useState<string | null>(first?.id ?? null)
+  const prof = profiles.find((p) => p.id === editId)
+  const saved = prof?.calibration
+  const defaultGrid = (): MatGrid => ({
     // The mat's dots span 290 x 190 mm; by default assume it is centred on the bed.
-    : { ...DEFAULT_GRID, originX: Math.max(0, round1((cfg.bedWidth - (DEFAULT_GRID.cols - 1) * DEFAULT_GRID.pitch) / 2)), originY: Math.max(0, round1((cfg.bedHeight - (DEFAULT_GRID.rows - 1) * DEFAULT_GRID.pitch) / 2)) })
-  const [dotMm, setDotMm] = useState(saved?.grid?.dot ?? 6.15)
-  const [placed, setPlaced] = useState<Placed[]>(() => saved?.points?.map((p) => ({ i: p.i, j: p.j, cam: { x: p.x, y: p.y } })) ?? [])
-  const [tab, setTab] = useState<Tab>(saved?.points?.length ? 'dots' : 'mat') // the form first; the list of dots once they are placed
+    ...DEFAULT_GRID, originX: Math.max(0, round1((cfg.bedWidth - (DEFAULT_GRID.cols - 1) * DEFAULT_GRID.pitch) / 2)), originY: Math.max(0, round1((cfg.bedHeight - (DEFAULT_GRID.rows - 1) * DEFAULT_GRID.pitch) / 2)),
+  })
+  const gridOf = (c?: CameraCalibration): MatGrid => c?.grid ? { cols: c.grid.cols, rows: c.grid.rows, pitch: c.grid.pitch, originX: c.grid.originX, originY: c.grid.originY } : defaultGrid()
+  const [name, setName] = useState(first?.name ?? `Calibration ${profiles.length + 1}`)
+  const [grid, setGrid] = useState<MatGrid>(() => gridOf(first?.calibration))
+  const [dotMm, setDotMm] = useState(first?.calibration.grid?.dot ?? 6.15)
+  const [placed, setPlaced] = useState<Placed[]>(() => first?.calibration.points?.map((p) => ({ i: p.i, j: p.j, cam: { x: p.x, y: p.y } })) ?? [])
+  const [tab, setTab] = useState<Tab>(first?.calibration.points?.length ? 'dots' : 'mat') // the form first; the list of dots once they are placed
   const [sel, setSel] = useState<number | null>(null)
   const [auto, setAuto] = useState('')
   const [saving, setSaving] = useState(false)
@@ -79,22 +88,59 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
     JSON.stringify([g.cols, g.rows, g.pitch, g.originX, g.originY, dot, pts.map((p) => [p.i, p.j, p.x, p.y])])
   const now = sig(grid, dotMm, placed.map((p) => ({ i: p.i, j: p.j, x: p.cam.x, y: p.cam.y })))
   const was = saved?.grid && saved.points ? sig(saved.grid, saved.grid.dot, saved.points) : null
-  const dirty = placed.length > 0 && now !== was
+  const dirty = (placed.length > 0 && now !== was) || (!!prof && name.trim() !== prof.name)
 
   const close = () => { if (!dirty || window.confirm('Discard the calibration changes?')) onClose() }
 
-  const persist = async (calibration: CameraCalibration | null) => {
+  const persist = async (list: CalibrationProfile[], active: string, message: string) => {
     setSaving(true); setError('')
     try {
-      onSaved(await api.saveSetup({ ...cfg.config, camera: { ...cfg.config.camera, calibration } }))
-      onNotify(calibration ? 'Camera calibration saved' : 'Camera calibration removed')
-    } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
+      onSaved(await api.saveSetup({ ...cfg.config, camera: { ...cfg.config.camera, calibrations: list, activeCalibration: active, calibration: null } }))
+      onNotify(message)
+      return true
+    } catch (e) { setError((e as Error).message); return false } finally { setSaving(false) }
   }
-  const save = () => {
+  const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+  /** Save the dots on screen: into the profile being edited, or as a new profile (which then becomes the one in use). */
+  const save = async (asNew: boolean) => {
     if (!fit) return
-    void persist({ ...fit, grid: { ...grid, dot: dotMm }, points: placed.map((p) => ({ i: p.i, j: p.j, x: p.cam.x, y: p.cam.y })) })
+    const calibration: CameraCalibration = { ...fit, grid: { ...grid, dot: dotMm }, points: placed.map((p) => ({ i: p.i, j: p.j, x: p.cam.x, y: p.cam.y })) }
+    const nm = name.trim() || `Calibration ${profiles.length + 1}`
+    const stamp = new Date().toISOString()
+    const source = cam.device || cam.url || ''
+    let list: CalibrationProfile[], id = editId, active = activeId
+    if (asNew || !prof) {
+      id = newId()
+      list = [...profiles, { id, name: asNew && prof && nm === prof.name ? `${nm} copy` : nm, source, saved: stamp, calibration }]
+      active = id
+    } else {
+      list = profiles.map((p) => (p.id === id ? { ...p, name: nm, source, saved: stamp, calibration } : p))
+    }
+    if (await persist(list, active, `Calibration “${list.find((p) => p.id === id)!.name}” saved`)) {
+      setEditId(id)
+      setName(list.find((p) => p.id === id)!.name)
+    }
   }
-  const removeSaved = () => { if (window.confirm('Remove the saved camera calibration?')) void persist(null) }
+
+  /** Load a profile (or an empty new one) into the editor. */
+  const load = (p?: CalibrationProfile) => {
+    setEditId(p?.id ?? null)
+    setName(p?.name ?? `Calibration ${profiles.length + 1}`)
+    setGrid(gridOf(p?.calibration)); setDotMm(p?.calibration.grid?.dot ?? 6.15)
+    setPlaced(p?.calibration.points?.map((q) => ({ i: q.i, j: q.j, cam: { x: q.x, y: q.y } })) ?? [])
+    setSel(null); setAuto(''); setError(''); setTab(p?.calibration.points?.length ? 'dots' : 'mat')
+  }
+  const pickProfile = (id: string) => {
+    if (dirty && !window.confirm('Discard the changes to this calibration?')) return
+    load(id === '__new' ? undefined : profiles.find((p) => p.id === id))
+  }
+  const useProfile = () => { if (prof) void persist(profiles, prof.id, `Using calibration “${prof.name}”`) }
+  const deleteProfile = async () => {
+    if (!prof || !window.confirm(`Delete the calibration “${prof.name}”?`)) return
+    const list = profiles.filter((p) => p.id !== prof.id)
+    if (await persist(list, activeId === prof.id ? '' : activeId, `Deleted “${prof.name}”`)) load(list.find((p) => p.id === activeId) ?? list[0])
+  }
 
   const toImage = (e: { clientX: number; clientY: number }): Pt => {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse())
@@ -151,6 +197,9 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
   }, [status])
 
   const canMove = laser.canMove
+  const needHome = laser.needHome // homing is on and has not run: the position the controller reports means nothing yet
+  const posOk = machine.connected && !needHome
+  const home = async () => { setMoveMsg(''); try { await api.home() } catch (e) { setMoveMsg((e as Error).message) } }
   // The laser is the ground truth: put a dot under the head, say which dot it is, and the mat position follows.
   const anchorTo = (i: number, j: number) => setGrid({ ...grid, originX: round1(laser.pos.x - i * grid.pitch), originY: round1(laser.pos.y - j * grid.pitch) })
   const goToDot = async (i: number, j: number) => {
@@ -229,6 +278,7 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
     <div className="guide-tabs" role="tablist">
       <button role="tab" aria-selected={tab === 'mat'} className={tab === 'mat' ? 'on' : ''} onClick={() => setTab('mat')}><i>1</i>Mat setup</button>
       <button role="tab" aria-selected={tab === 'dots'} className={tab === 'dots' ? 'on' : ''} onClick={() => setTab('dots')}><i>2</i>Dots ({placed.length})</button>
+      <button role="tab" aria-selected={tab === 'laser'} className={tab === 'laser' ? 'on' : ''} onClick={() => setTab('laser')}><i>3</i>Laser</button>
     </div>
   )
 
@@ -246,6 +296,12 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
       <div className="calfs-head">
         <h2>Calibrate camera</h2>
         <span className="grow" />
+        <div className="cal-laser" role="group" aria-label="Laser">
+          <span className={`small mono ${needHome ? 'error' : 'muted'}`} title={needHome ? 'The laser has not been homed, so its position is unknown' : 'Laser position'}>
+            {!machine.connected ? 'laser offline' : needHome ? 'not homed' : `laser X ${round1(laser.pos.x)} Y ${round1(laser.pos.y)}`}
+          </span>
+          <Button size="sm" variant={needHome ? 'primary' : 'ghost'} disabled={!machine.connected || laser.busy} onClick={home}>Home</Button>
+        </div>
         <div className="cal-zoom" role="group" aria-label="Zoom the picture">
           <Button size="sm" variant="ghost" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z / 1.25))}>−</Button>
           <span className="mono small">{Math.round(zoom * 100)} %</span>
@@ -256,9 +312,38 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
         {tabs}
         <Button variant="ghost" aria-label="Close" onClick={close}><IconX size={18} /></Button>
       </div>
+      <div className="cal-profiles" role="group" aria-label="Calibration profile">
+        <label className="small muted" htmlFor="cal-profile">Profile</label>
+        <select id="cal-profile" className="bb-input" value={editId ?? '__new'} onChange={(e) => pickProfile(e.target.value)}>
+          {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === activeId ? ' (in use)' : ''}</option>)}
+          <option value="__new">＋ New profile</option>
+        </select>
+        <Input aria-label="Profile name" className="cal-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        {prof && (prof.id === activeId
+          ? <span className="small ok">In use</span>
+          : <Button size="sm" disabled={saving || dirty} title={dirty ? 'Save or discard the changes first' : undefined} onClick={useProfile}>Use this profile</Button>)}
+        {prof && prof.source && prof.source !== (cam.device || cam.url) && <span className="small muted" title={prof.source}>made for another camera</span>}
+        {prof && <Button size="sm" variant="ghost" disabled={saving} onClick={deleteProfile}>Delete</Button>}
+        <span className="grow" />
+        {dirty && <span className="small muted">Unsaved changes</span>}
+        {prof && <Button size="sm" disabled={placed.length < 4 || !fit || saving} onClick={() => save(true)}>Save as new</Button>}
+        <Button variant="primary" disabled={placed.length < 4 || !fit || saving || (!!prof && !dirty)} onClick={() => save(false)}>{saving ? 'Saving…' : prof ? 'Save changes' : 'Save profile'}</Button>
+      </div>
       <div className={`calm ${panel ? '' : 'nopanel'}`}>
         {panel && <aside className="calm-side">
-          {tab === 'mat' ? (
+          {tab === 'laser' ? (
+            <>
+              <h4>Laser</h4>
+              <p className="hint small">Move the head out of the camera's view if it hides part of the mat; the picture refreshes when it stops.</p>
+              <LaserMove cfg={cfg} m={machine} laser={laser} act={act} />
+              <div className="row">
+                <Button size="sm" disabled={!canMove} onClick={() => park(cfg.bedHeight)}>Park at back</Button>
+                <Button size="sm" disabled={!canMove} onClick={() => park(0)}>Park at front</Button>
+              </div>
+              {moveMsg && <p className="small error">{moveMsg}</p>}
+              {!canMove && <p className="small muted">{!machine.connected ? 'The laser is not connected.' : laser.needHome ? 'Home the laser first: press the home button in the pad.' : 'The laser is busy or in alarm.'}</p>}
+            </>
+          ) : tab === 'mat' ? (
             <>
               <p className="hint small">Lay the calibration mat flat on the bed and tell Burnbox where its dots are. Then click the corner dots in the picture.</p>
               <h4>Mat</h4>
@@ -272,19 +357,11 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
               <div className="cal-grid">
                 {field('originX', 'Lower-left X', 'mm', 0.1, false, true)}{field('originY', 'Lower-left Y', 'mm', 0.1, false, true)}
               </div>
-              <Button size="sm" disabled={!machine.connected} onClick={() => anchorTo(0, 0)}>Lower-left dot is under the laser</Button>
+              <Button size="sm" disabled={!posOk} onClick={() => anchorTo(0, 0)}>Lower-left dot is under the laser</Button>
               <p className={`small ${outside ? 'error' : 'muted'}`}>
                 The dots cover X {round1(lo.x)} to {round1(hi.x)} mm and Y {round1(lo.y)} to {round1(hi.y)} mm{outside ? `, which reaches outside the bed (${cfg.bedWidth} × ${cfg.bedHeight} mm)` : ''}.
               </p>
-              <h4>Laser</h4>
-              <p className="hint small">Move the head out of the camera's view if it hides part of the mat; the picture refreshes when it stops.</p>
-              <LaserMove cfg={cfg} m={machine} laser={laser} act={act} />
-              <div className="row">
-                <Button size="sm" disabled={!canMove} onClick={() => park(cfg.bedHeight)}>Park at back</Button>
-                <Button size="sm" disabled={!canMove} onClick={() => park(0)}>Park at front</Button>
-              </div>
-              {moveMsg && <p className="small error">{moveMsg}</p>}
-              {!canMove && <p className="small muted">{!machine.connected ? 'The laser is not connected.' : laser.needHome ? 'Home the laser first: press the home button in the pad.' : 'The laser is busy or in alarm.'}</p>}
+              <p className="small muted">Move the laser from the Laser tab.</p>
             </>
           ) : (
             <>
@@ -309,8 +386,9 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
                 <span className="small muted">Check the fit with the laser: send the head to this dot, or tell Burnbox this dot is under the head.</span>
                 <div className="row">
                   <Button size="sm" disabled={!canMove} onClick={() => goToDot(placed[sel].i, placed[sel].j)}>Move laser here</Button>
-                  <Button size="sm" disabled={!machine.connected} onClick={() => anchorTo(placed[sel].i, placed[sel].j)}>It is under the laser</Button>
+                  <Button size="sm" disabled={!posOk} onClick={() => anchorTo(placed[sel].i, placed[sel].j)}>It is under the laser</Button>
                 </div>
+                {needHome && <span className="small error">The laser is not homed, so its position is unknown. Press Home (top right) first.</span>}
                 {moveMsg && <span className="small error">{moveMsg}</span>}
               </div>
             )}
@@ -335,11 +413,9 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
               <Button size="sm" variant="ghost" onClick={() => { setFailed(false); setStamp(Date.now()) }}>New snapshot</Button>
               <Button size="sm" disabled={placed.length < 4 || !fit} onClick={findAll}>Find all dots</Button>
               <span className="grow" />
-              {saved && <span className="small muted">{dirty ? 'Unsaved changes' : `Saved: ${saved.rms.toFixed(2)} mm`}</span>}
-              {saved && <Button size="sm" variant="ghost" disabled={saving} onClick={removeSaved}>Remove saved</Button>}
-              <Button variant="primary" disabled={placed.length < 4 || !fit || saving || (!dirty && !!was)} onClick={save}>{saving ? 'Saving…' : saved ? 'Save changes' : 'Save calibration'}</Button>
             </div>
             {error && <p className="small error cal-fit">{error}</p>}
+            {moveMsg && <p className="small error cal-fit">{moveMsg}</p>}
           </div>
           <div className="cal-scroll" ref={scroller}>
           <div className="cal-stage" style={{ width: `${zoom * 100}%` }}>
@@ -359,7 +435,7 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
                     {(placed.length <= 60 || sel === n) && <text x={p.cam.x + r * 1.1} y={p.cam.y - r * 1.1} fontSize={r * 1.5} className="cal-lbl">{p.i + 1},{p.j + 1}</text>}
                   </g>
                 ))}
-                {fit && placed.length >= 4 && machine.connected && (() => {
+                {fit && placed.length >= 4 && posOk && (() => {
                   const h = bedToCam(fit, laser.pos)
                   return (
                     <g className="cal-head" aria-label="Laser position">

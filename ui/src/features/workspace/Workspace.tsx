@@ -296,7 +296,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
                     <IconCamera size={14} />{view.raw ? 'Raw picture' : 'Calibrated'}
                   </button>
                 )}
-                <button type="button" className="chip" onClick={() => setSheet('calibrate')}><IconTarget size={14} />{cfg.config.camera?.calibration ? 'Edit calibration' : 'Calibrate'}</button>
+                <button type="button" className="chip" onClick={() => setSheet('calibrate')}><IconTarget size={14} />{cfg.config.camera?.calibrations?.length ? 'Calibration' : 'Calibrate'}</button>
               </>
             )}
           </div>

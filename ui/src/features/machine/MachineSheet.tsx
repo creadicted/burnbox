@@ -183,7 +183,7 @@ function CameraColumn({ d, setD, onCalibrate }: ColProps & { onCalibrate?: () =>
       )}
       {(cam.device || cam.url) && (
         <div className="row" style={{ marginTop: 10 }}>
-          <Button size="sm" disabled={!onCalibrate} onClick={onCalibrate}>{cam.calibration ? 'Edit calibration…' : 'Calibrate camera…'}</Button>
+          <Button size="sm" disabled={!onCalibrate} onClick={onCalibrate}>{cam.calibrations?.length ? 'Calibration profiles…' : 'Calibrate camera…'}</Button>
           {!onCalibrate && <span className="small muted">Save first.</span>}
         </div>
       )}
