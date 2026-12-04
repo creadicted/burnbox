@@ -225,13 +225,23 @@ func newCamera(cfg CameraConfig) *camera {
 	return &camera{cfg: cfg, viewers: map[chan []byte]struct{}{}}
 }
 
+// configure applies a new camera configuration. ffmpeg only restarts when what it captures changed (device, size,
+// frame rate): saving anything else, such as a calibration, must not cut the live picture. When it does restart and
+// someone is watching, the stream resumes on its own with the new settings.
 func (c *camera) configure(cfg CameraConfig) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	same := c.cfg.Device == cfg.Device && c.cfg.Width == cfg.Width && c.cfg.Height == cfg.Height && c.cfg.FPS == cfg.FPS
 	c.cfg = cfg
-	if c.stop != nil {
-		c.stop() // viewers reconnect and start the new device
-		c.stop = nil
+	if same || c.stop == nil {
+		return
+	}
+	c.stop()
+	c.stop = nil
+	if len(c.viewers) > 0 && cfg.Device != "" {
+		ctx, cancel := context.WithCancel(context.Background())
+		c.stop = cancel
+		go c.run(ctx, cfg)
 	}
 }
 

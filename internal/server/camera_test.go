@@ -89,3 +89,25 @@ func TestCalibrationProfiles(t *testing.T) {
 		}
 	}
 }
+
+func TestCameraConfigureKeepsStreamForUnrelatedChanges(t *testing.T) {
+	c := newCamera(CameraConfig{Device: "/dev/video0"})
+	stopped := 0
+	c.stop = func() { stopped++ }
+
+	// saving a calibration (or anything else that is not captured) leaves ffmpeg running
+	cal := CameraConfig{Device: "/dev/video0", ActiveCalibration: "a", Calibrations: []CalibrationProfile{{ID: "a", Name: "x"}}}
+	c.configure(cal)
+	if stopped != 0 || c.stop == nil {
+		t.Fatalf("stream was restarted by a calibration change (stopped=%d)", stopped)
+	}
+	if c.cfg.ActiveCalibration != "a" {
+		t.Fatal("new configuration not stored")
+	}
+
+	// another device does restart it (nobody is watching here, so it stays stopped until someone subscribes)
+	c.configure(CameraConfig{Device: "/dev/video2"})
+	if stopped != 1 || c.stop != nil {
+		t.Fatalf("device change should stop ffmpeg once (stopped=%d, stop set=%v)", stopped, c.stop != nil)
+	}
+}
