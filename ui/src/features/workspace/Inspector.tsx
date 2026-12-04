@@ -50,7 +50,7 @@ export function Inspector(p: Props) {
   const cutN = job?.design?.layers.find((l) => l.op === 'cut')?.paths.length ?? 0
   const engN = job?.design?.layers.find((l) => l.op === 'engrave')?.paths.length ?? 0
   const raster = job?.design?.raster
-  const shapes = job?.design ? cutN + engN + (raster ? 1 : 0) : job?.grid ? job.grid.cells.length : (job?.analysis.cuts?.length ?? 0)
+  const shapes = job?.design ? cutN + engN + (raster ? 1 : 0) : job?.grid ? job.grid.sections.reduce((n, s) => n + s.cells.length, 0) : (job?.analysis.cuts?.length ?? 0)
   const plywood = cfg.preset.name.toLowerCase().startsWith('plywood')
   const noun = job?.grid ? 'square' : 'shape'
   const shape = (n: number) => `${n} ${noun}${n === 1 ? '' : 's'}`

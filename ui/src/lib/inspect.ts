@@ -18,6 +18,23 @@ const segDist = (p: Point, a: Point, b: Point) => {
 }
 const polyDist = (p: Point, pts: Point[]) => pts.reduce((m, q, i) => (i ? Math.min(m, segDist(p, pts[i - 1], q)) : m), Infinity)
 
+export type GridSquare = { mode: 'engrave' | 'cut'; cell: { power: number; speed: number; passes: number }; x: number; y: number; row: number; col: number }
+
+/** Every square of a test grid, in burn order (engrave grids first), x and y the lower-left corner on the board. */
+export function gridSquares(g: NonNullable<Job['grid']>): GridSquare[] {
+  const out: GridSquare[] = []
+  for (const mode of ['engrave', 'cut'] as const) {
+    for (const s of g.sections) {
+      if (s.mode !== mode) continue
+      s.cells.forEach((cell, i) => {
+        const col = i % s.cols, row = Math.floor(i / s.cols)
+        out.push({ mode, cell, row, col, x: s.x + col * (g.cell + g.gap), y: s.y + row * (g.cell + g.gap) })
+      })
+    }
+  }
+  return out
+}
+
 /** The path of a hit, in design coordinates. */
 export function pathOf(job: Job, h: Hit): Point[] | null {
   if (h.kind === 'path') return job.design?.layers[h.layer]?.paths[h.index] ?? null
@@ -30,8 +47,9 @@ export function hitTest(job: Job, p: Point, tol: number): Hit | null {
   const q = { x: p.x - job.offset.x, y: p.y - job.offset.y }
   if (job.grid) {
     const g = job.grid
-    for (let i = 0; i < g.cells.length; i++) {
-      const x = (i % g.cols) * (g.cell + g.gap), y = Math.floor(i / g.cols) * (g.cell + g.gap)
+    const sq = gridSquares(g)
+    for (let i = 0; i < sq.length; i++) {
+      const { x, y } = sq[i]
       if (q.x >= x && q.x <= x + g.cell && q.y >= y && q.y <= y + g.cell) return { kind: 'cell', index: i }
     }
     return null
@@ -60,10 +78,10 @@ const n1 = (v: number) => String(Math.round(v * 10) / 10)
 export function describe(job: Job, h: Hit, unit: SpeedUnit, preset: Preset): Described {
   const spd = (v: number) => `${speedToUnit(v, unit)} ${unit}`
   if (h.kind === 'cell' && job.grid) {
-    const c = job.grid.cells[h.index], g = job.grid
-    return { title: `Test square ${h.index + 1}`, tone: g.mode === 'cut' ? 'laser' : 'engrave', rows: [
-      ['Mode', g.mode === 'cut' ? 'Cut' : 'Engrave'], ['Power', `${c.power} %`], ['Speed', spd(c.speed)], ['Passes', `${c.passes}×`],
-      ['Row, column', `${Math.floor(h.index / g.cols) + 1}, ${(h.index % g.cols) + 1}`], ['Size', `${g.cell} × ${g.cell} mm`],
+    const g = job.grid, q = gridSquares(g)[h.index], c = q.cell
+    return { title: `Test square ${h.index + 1}`, tone: q.mode === 'cut' ? 'laser' : 'engrave', rows: [
+      ['Mode', q.mode === 'cut' ? 'Cut' : 'Engrave'], ['Power', `${c.power} %`], ['Speed', spd(c.speed)], ['Passes', `${c.passes}×`],
+      ['Row, column', `${q.row + 1}, ${q.col + 1}`], ['Size', `${g.cell} × ${g.cell} mm`],
     ] }
   }
   if (h.kind === 'raster' && job.design?.raster) {

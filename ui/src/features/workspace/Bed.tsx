@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ConfigResponse, Job, MachineState, Point, Zone } from '../../lib/api'
 import { machineToBed, prefsOf, snapDelta } from '../../lib/prefs'
-import { describe, hitTest, pathOf, type Hit } from '../../lib/inspect'
+import { describe, gridSquares, hitTest, pathOf, type Hit } from '../../lib/inspect'
 import type { Burn } from '../../lib/progress'
 import type { Tool } from './ToolBar'
 import { CameraUnderlay } from './CameraUnderlay'
@@ -349,21 +349,21 @@ export function Bed(props: Props) {
                     <path key={l.op + i} d={d(pa)} className={`vec ${l.op}${(l.op === 'cut' ? job!.ops?.cut.off : job!.ops?.score.off) ? ' off' : ''}`} style={burn && i < n ? { stroke: burnt } : undefined} />
                   ))
                 })}
-                {job!.grid && job!.grid.cells.map((c, i) => {
-                  const g = job!.grid!
-                  const x = off.x + (i % g.cols) * (g.cell + g.gap), y = off.y + Math.floor(i / g.cols) * (g.cell + g.gap)
-                  const tone = g.mode === 'engrave' ? Math.min(1, (c.power / 100) * Math.sqrt(3000 / c.speed) * 0.9) : 0
+                {job!.grid && gridSquares(job!.grid).map((q, i, all) => {
+                  const g = job!.grid!, c = q.cell
+                  const x = off.x + q.x, y = off.y + q.y
+                  const tone = q.mode === 'engrave' ? Math.min(1, (c.power / 100) * Math.sqrt(3000 / c.speed) * 0.9) : 0
                   return (
                     <rect key={'g' + i} x={x} y={H - y - g.cell} width={g.cell} height={g.cell} rx={0.6}
-                      className={g.mode === 'cut' ? 'vec cut' : 'vec engrave'}
-                      style={{ fill: g.mode === 'engrave' ? burnt : 'none', fillOpacity: burn && i / g.cells.length < burn.cut ? 0.9 : 0.1 + tone * 0.5 }} />
+                      className={q.mode === 'cut' ? 'vec cut' : 'vec engrave'}
+                      style={{ fill: q.mode === 'engrave' ? burnt : 'none', fillOpacity: burn && i / all.length < burn.cut ? 0.9 : 0.1 + tone * 0.5 }} />
                   )
                 })}
                 {picked && (() => {
                   const h = picked.hit
                   if (h.kind === 'cell' && job!.grid) {
-                    const g = job!.grid, i = h.index
-                    return <rect className="pick" x={off.x + (i % g.cols) * (g.cell + g.gap)} y={H - off.y - Math.floor(i / g.cols) * (g.cell + g.gap) - g.cell} width={g.cell} height={g.cell} />
+                    const g = job!.grid, q = gridSquares(g)[h.index]
+                    return q ? <rect className="pick" x={off.x + q.x} y={H - off.y - q.y - g.cell} width={g.cell} height={g.cell} /> : null
                   }
                   if (h.kind === 'raster') return <rect className="pick" x={jx} y={H - jy - (b!.maxY - b!.minY)} width={b!.maxX - b!.minX} height={b!.maxY - b!.minY} />
                   const pts = pathOf(job!, h)

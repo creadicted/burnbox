@@ -10,4 +10,4 @@ Burn a grid on a scrap of your material, tap the square you like, and save it to
 
 ![Test grid](/screenshots/11-guide-test-grid.png)
 
-The grid is loaded as a normal job, so Frame, Start and Stop work as usual. *Engrave grid* varies power and speed; *Cut grid* varies speed and passes.
+The grid is loaded as a normal job, so Frame, Start and Stop work as usual. Each grid has 10 × 10 squares: power 10 to 100 % across, speed down (engrave 25 to 250 mm/s, cut 2 to 20 mm/s, one pass), with the numbers burned next to the squares. *Engrave grid* and *Cut grid* burn one grid, *Both* puts them side by side on one board of about 236 × 109 mm, so it needs a scrap at least that big.

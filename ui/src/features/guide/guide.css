@@ -51,10 +51,12 @@
 .tsteps li b { display: block; color: var(--ink); font-weight: 500; }
 .gridw { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
 .gridw .top { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.tgrid { display: grid; gap: 6px; align-items: center; }
+.tgsecs { display: flex; flex-wrap: wrap; gap: 20px 24px; }
+.tgsec { display: flex; flex-direction: column; gap: 6px; }
+.tgrid { display: grid; gap: 4px; align-items: center; }
 .tgrid .h { font: 11px var(--mono); color: var(--muted); text-align: center; }
 .tgrid .h.r { text-align: right; padding-right: 4px; }
-.cell { aspect-ratio: 1; border-radius: 4px; border: 1px solid #0003; position: relative; padding: 0; max-height: 64px; cursor: pointer; }
+.cell { aspect-ratio: 1; border-radius: 4px; border: 1px solid #0003; position: relative; padding: 0; max-height: 28px; cursor: pointer; }
 .cell.sel { outline: 2px solid var(--engrave); outline-offset: 2px; }
 .cell.hole::after { content: ''; position: absolute; inset: 16%; background: var(--canvas); border-radius: 2px; box-shadow: 0 0 0 2px var(--char); }
 .pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
