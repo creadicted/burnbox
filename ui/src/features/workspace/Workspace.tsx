@@ -3,7 +3,7 @@ import { api, type ConfigResponse, type Design, type Job, type MachineState, typ
 import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ImageSettings } from '../../lib/importers'
 import { burnInfo } from '../../lib/progress'
 import { useScheme } from '../../lib/scheme'
-import { Banner, Button, IconArrowsMove, IconMaximize, Toast } from '../../components'
+import { Banner, Button, IconArrowsMove, IconCamera, IconMaximize, IconTarget, Toast } from '../../components'
 import { SettingsSheet, type SettingsTab } from '../settings/SettingsSheet'
 import { MaterialSheet } from '../materials/MaterialSheet'
 import { MachineSheet } from '../machine/MachineSheet'
@@ -17,6 +17,7 @@ import { StatusBar } from './StatusBar'
 import { ToolBar, type Tool } from './ToolBar'
 import { TopBar, type Step } from './TopBar'
 import { useLaser } from './useLaser'
+import { CalibrateModal } from '../calibration/CalibrateModal'
 import './workspace.css'
 
 type Props = { cfg: ConfigResponse; machine: MachineState; onCfg: (c: ConfigResponse) => void }
@@ -41,7 +42,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const [tool, setTool] = useState<Tool>('select')
   const [view, setViewState] = useState<BedView>(loadView)
   const [zone, setZone] = useState<Zone | null>(null)
-  const [sheet, setSheet] = useState<null | 'machine' | 'material' | 'guide' | 'settings'>(!cfg.setUp ? 'machine' : null)
+  const [sheet, setSheet] = useState<null | 'machine' | 'material' | 'guide' | 'settings' | 'calibrate'>(!cfg.setUp ? 'machine' : null)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('device')
   const [guideTab, setGuideTab] = useState<GuideTab>('basics')
   const [guideSetting, setGuideSetting] = useState<string | undefined>()
@@ -50,6 +51,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const [ticked, setTicked] = useState<Record<number, boolean>>({})
   const [dismissed, setDismissed] = useState('')
   const [zoom, setZoom] = useState(100)
+  const [camFallback, setCamFallback] = useState<string | null>(null) // why the calibrated camera picture is not calibrated
   const [fitKey, setFitKey] = useState(0)
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const full = useRef<Design | null>(null) // the last design uploaded, with raster data
@@ -277,7 +279,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
         <section className="stage">
           <Bed cfg={cfg} job={job} preview={preview} machine={machine} locked={running} frozen={frozen} tool={tool} view={view}
             burn={burnFrac !== null ? info.burn : null} zone={zone} onZone={setZone} canResize={canResize}
-            fitKey={fitKey} onZoom={setZoom} onGoTo={goTo} cameraSrc={cameraSrc}
+            fitKey={fitKey} onZoom={setZoom} onGoTo={goTo} cameraSrc={cameraSrc} camFallback={camFallback} onCamFallback={setCamFallback}
             onMove={(p) => moveJob(p)} onResize={resizeJob} onFile={openFile} />
           <ToolBar tool={tool} onTool={chooseTool}
             camera={view.camera} cameraAvailable={!!cameraSrc} onCamera={() => setView({ camera: !view.camera })}
@@ -287,6 +289,17 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
           <div className="zoom">
             <span className="chip static mono" title="Zoom (mouse wheel)">{zoom} %</span>
             <button type="button" className="chip" onClick={() => setFitKey((k) => k + 1)}><IconMaximize size={14} />Fit bed</button>
+            {view.camera && cameraSrc && (
+              <>
+                {cfg.config.camera?.calibration && (
+                  <button type="button" className={`chip ${view.raw ? '' : camFallback ? 'bad' : 'on'}`} aria-pressed={!view.raw} onClick={() => setView({ raw: !view.raw })}
+                    title={view.raw ? 'Showing the raw camera picture. Click to show it adjusted to the bed.' : camFallback ? `The calibration could not be applied: ${camFallback}. Showing the raw picture.` : 'Showing the calibrated picture. Click to show the raw camera picture.'}>
+                    <IconCamera size={14} />{view.raw ? 'Raw picture' : camFallback ? 'Raw (not calibrated)' : 'Calibrated'}
+                  </button>
+                )}
+                <button type="button" className="chip" onClick={() => setSheet('calibrate')}><IconTarget size={14} />{cfg.config.camera?.calibrations?.length ? 'Calibration' : 'Calibrate'}</button>
+              </>
+            )}
           </div>
           <button type="button" className="pos" onClick={() => setTab('laser')} title="Laser position. Click to move the laser.">
             <i className={`dot${machine.connected ? '' : ' is-off'}${running || machine.firing ? ' is-run' : ''}${paused ? ' is-hold' : ''}`} />
@@ -318,13 +331,16 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
 
       {sheet === 'machine' && (
         <MachineSheet cfg={cfg} machine={machine} firstRun={!cfg.setUp} onClose={() => setSheet(null)} onSaved={onCfg}
-          onSettings={(k) => { setSettingsTab(k); setSheet('settings') }} onNotify={notify} />
+          onSettings={(k) => { setSettingsTab(k); setSheet('settings') }} onCalibrate={() => setSheet('calibrate')} onNotify={notify} />
       )}
       {sheet === 'material' && (
         <MaterialSheet cfg={cfg} initial={editMat} running={running} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={notify} />
       )}
       {sheet === 'settings' && (
-        <SettingsSheet cfg={cfg} machine={machine} initialTab={settingsTab} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={(m) => notify(m)} />
+        <SettingsSheet cfg={cfg} machine={machine} initialTab={settingsTab} onClose={() => setSheet(null)} onCalibrate={() => setSheet('calibrate')} onSaved={onCfg} onNotify={(m) => notify(m)} />
+      )}
+      {sheet === 'calibrate' && (
+        <CalibrateModal cfg={cfg} machine={machine} laser={laser} act={act} moving={moving} onStop={stop} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={notify} />
       )}
       {sheet === 'guide' && (
         <SettingsGuide cfg={cfg} machine={machine} job={job} initialTab={guideTab} initialSetting={guideSetting} onClose={() => setSheet(null)} onCfg={onCfg}

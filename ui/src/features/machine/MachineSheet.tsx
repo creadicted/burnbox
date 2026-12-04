@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type CameraDevice, type Config, type ConfigResponse, type MachineState, type PortInfo } from '../../lib/api'
+import { withSource } from '../../lib/calibration'
 import {
   Button, cx, IconAdjustmentsHorizontal, IconCamera, IconCpu, IconPlugConnectedX, IconRefresh, IconUsb,
   Input, NumField, Segmented, Sheet,
@@ -12,12 +13,13 @@ type Props = {
   onClose: () => void
   onSaved: (c: ConfigResponse) => void
   onSettings: (kind: 'device' | 'app') => void
+  onCalibrate: () => void
   onNotify: (msg: string, error?: boolean) => void
 }
 
 type Draft = { cfg: Config }
 
-export function MachineSheet({ cfg, machine, firstRun, onClose, onSaved, onSettings, onNotify }: Props) {
+export function MachineSheet({ cfg, machine, firstRun, onClose, onSaved, onSettings, onCalibrate, onNotify }: Props) {
   const [d, setD] = useState<Draft>({ cfg: cfg.config })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -44,7 +46,7 @@ export function MachineSheet({ cfg, machine, firstRun, onClose, onSaved, onSetti
       </>}>
       <div className="cols">
         <LaserColumn d={d} setD={setD} machine={machine} running={running} onNotify={onNotify} />
-        <CameraColumn d={d} setD={setD} />
+        <CameraColumn d={d} setD={setD} onCalibrate={dirty || firstRun ? undefined : onCalibrate} />
       </div>
       <div className="sheet-foot">
         {error && <span className="error small">{error}</span>}
@@ -138,7 +140,7 @@ function LaserColumn({ d, setD, machine: m, running, onNotify }: ColProps & { ma
   )
 }
 
-function CameraColumn({ d, setD }: ColProps) {
+function CameraColumn({ d, setD, onCalibrate }: ColProps & { onCalibrate?: () => void }) {
   const [cams, setCams] = useState<CameraDevice[]>([])
   const [stamp, setStamp] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -166,7 +168,7 @@ function CameraColumn({ d, setD }: ColProps) {
         onChange={(v) => { setForced(v); if (v === 'none') pick({}) }} />
       {shown === 'usb' && (
         <label className="fl" style={{ marginTop: 10 }}>Device
-          <select className="bb-input" value={cam.device ?? ''} onChange={(e) => e.target.value && pick({ ...cam, device: e.target.value, url: '' })}>
+          <select className="bb-input" value={cam.device ?? ''} onChange={(e) => e.target.value && pick(withSource(cam, { device: e.target.value, url: '' }))}>
             <option value="">{cams.length ? 'Pick a camera' : 'No USB camera found'}</option>
             {cams.map((c) => <option key={c.path} value={c.path}>{c.name || c.path}</option>)}
           </select>
@@ -175,9 +177,15 @@ function CameraColumn({ d, setD }: ColProps) {
       {shown === 'url' && (
         <label className="fl" style={{ marginTop: 10 }}>Camera URL
           <Input type="url" placeholder="http://camera.local/stream.mjpg" value={cam.url ?? ''}
-            onChange={(e) => setD({ ...d, cfg: { ...d.cfg, camera: { ...cam, device: '', url: e.target.value } } })}
+            onChange={(e) => setD({ ...d, cfg: { ...d.cfg, camera: withSource(cam, { device: '', url: e.target.value }) } })}
             onBlur={() => cam.url && pick({ ...cam, device: '' })} />
         </label>
+      )}
+      {(cam.device || cam.url) && (
+        <div className="row" style={{ marginTop: 10 }}>
+          <Button size="sm" disabled={!onCalibrate} onClick={onCalibrate}>{cam.calibrations?.length ? 'Calibration profiles…' : 'Calibrate camera…'}</Button>
+          {!onCalibrate && <span className="small muted">Save first.</span>}
+        </div>
       )}
     </div>
   )

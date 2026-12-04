@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { api, type CameraDevice, type Config } from '../../lib/api'
 import type { DraftProps } from '../../lib/draft'
 import { Badge, Button, Columns, Field, IconRefresh, Input, PickItem, PickList, Stack } from '../../components'
+import { withSource } from '../../lib/calibration'
 import { useFresh } from './useFresh'
 import './setup.css'
 
-export function CameraStep({ draft, setDraft }: DraftProps) {
+export function CameraStep({ draft, setDraft, onCalibrate }: DraftProps & { onCalibrate?: () => void }) {
   const [cams, setCams] = useState<CameraDevice[] | null>(null)
   const [stamp, setStamp] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -49,7 +50,7 @@ export function CameraStep({ draft, setDraft }: DraftProps) {
                 {c.internal && <Badge>built-in</Badge>}
                 <div className="muted small">{c.path}</div>
               </div>
-              <Button size="sm" onClick={() => pick({ ...cam, device: c.path, url: '' })}>Use</Button>
+              <Button size="sm" onClick={() => pick(withSource(cam, { device: c.path, url: '' }))}>Use</Button>
             </PickItem>
           ))}
           {visible?.length === 0 && <PickItem className="muted">No camera found. Check the cable, then Refresh.</PickItem>}
@@ -63,11 +64,19 @@ export function CameraStep({ draft, setDraft }: DraftProps) {
             {showInternal ? 'Hide' : 'Show'} {hiddenCount} built-in video device{hiddenCount === 1 ? '' : 's'}
           </Button>
         )}
+        {(cam.device || cam.url) && (
+          <div className="row">
+            <Button size="sm" disabled={!onCalibrate} onClick={onCalibrate}>{cam.calibrations?.length ? 'Calibration profiles…' : 'Calibrate camera…'}</Button>
+            <span className="small muted">
+              {!onCalibrate ? 'Save the camera first.' : cam.calibration ? `In use: ${cam.calibrations?.find((p) => p.id === cam.activeCalibration)?.name ?? 'calibration'}, error ${cam.calibration.rms.toFixed(2)} mm.` : cam.calibrations?.length ? `${cam.calibrations.length} saved, none in use.` : 'Straightens the picture onto the bed using the calibration mat.'}
+            </span>
+          </div>
+        )}
         <Field label="Or a camera URL">
           <Input
             placeholder="http://camera.local/stream.mjpg"
             value={cam.url ?? ''}
-            onChange={(e) => setDraft({ ...draft, camera: { ...cam, device: '', url: e.target.value } })}
+            onChange={(e) => setDraft({ ...draft, camera: withSource(cam, { device: '', url: e.target.value }) })}
           />
         </Field>
       </Stack>

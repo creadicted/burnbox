@@ -221,3 +221,6 @@ rect.pick { fill: none; stroke: #fff; stroke-width: 2; vector-effect: non-scalin
 .steps li button:disabled { opacity: .45; cursor: not-allowed; }
 .steps-hint { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
 .acts.stack { grid-template-columns: 1fr; }
+.zoom .chip.on { border-color: var(--laser); }
+.zoom .chip.bad { border-color: var(--warn); color: var(--warn); }
+.cam-warn { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 3; max-width: min(640px, calc(100% - 120px)); padding: 8px 12px; border-radius: var(--r-panel); background: var(--raised); border: 1px solid var(--warn); color: var(--ink); font-size: 12px; box-shadow: var(--shadow); }

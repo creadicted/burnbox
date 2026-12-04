@@ -19,10 +19,10 @@ const SECTIONS: Record<SettingsTab, { title: string; items: string[] }[]> = {
   app: [{ title: 'Display', items: ['Units & Grid', 'Camera view'] }, { title: 'Editing', items: ['Snapping', 'Move increments'] }],
 }
 
-type Props = { cfg: ConfigResponse; machine: MachineState; initialTab: SettingsTab; onClose: () => void; onSaved: (c: ConfigResponse) => void; onNotify: (m: string) => void }
+type Props = { cfg: ConfigResponse; machine: MachineState; initialTab: SettingsTab; onClose: () => void; onCalibrate: () => void; onSaved: (c: ConfigResponse) => void; onNotify: (m: string) => void }
 
 /** Device settings and preferences in one sheet, laid out like the settings guide: tabs on top, sections on the left. */
-export function SettingsSheet({ cfg, machine, initialTab, onClose, onSaved, onNotify }: Props) {
+export function SettingsSheet({ cfg, machine, initialTab, onClose, onCalibrate, onSaved, onNotify }: Props) {
   const [tab, setTab] = useState<SettingsTab>(initialTab)
   const [section, setSection] = useState(SECTIONS[initialTab][0].items[0])
   const [draft, setDraft] = useState<Config>(cfg.config)
@@ -61,7 +61,7 @@ export function SettingsSheet({ cfg, machine, initialTab, onClose, onSaved, onNo
           {section === 'Laser' && <LaserStep {...p} machine={machine} />}
           {section === 'Basic settings' && <BasicSettings {...p} />}
           {section === 'Job checklist' && <JobChecklist {...p} />}
-          {section === 'Camera' && <CameraStep {...p} />}
+          {section === 'Camera' && <CameraStep {...p} onCalibrate={dirty ? undefined : onCalibrate} />}
           {section === 'Work area' && <WorkArea {...p} machine={machine} />}
           {section === 'Units & Grid' && <UnitsGrid {...p} />}
           {section === 'Snapping' && <Snapping {...p} />}

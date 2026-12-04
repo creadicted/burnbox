@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
@@ -24,6 +25,140 @@ type CameraConfig struct {
 	Width  int    `json:"width,omitempty"`
 	Height int    `json:"height,omitempty"`
 	FPS    int    `json:"fps,omitempty"`
+	// Calibrations are the saved profiles; ActiveCalibration is the ID of the one in use. Calibration is
+	// the active profile's calibration, derived on every save and load so the UI can read it directly.
+	Calibrations      []CalibrationProfile `json:"calibrations,omitempty"`
+	ActiveCalibration string               `json:"activeCalibration,omitempty"`
+	Calibration       *CameraCalibration   `json:"calibration,omitempty"`
+}
+
+const maxCalibrationProfiles = 20
+
+// CalibrationProfile is one named calibration, so older ones are kept when a new one is made.
+type CalibrationProfile struct {
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Source      string            `json:"source,omitempty"` // camera device or URL it was made for
+	Saved       string            `json:"saved,omitempty"`  // RFC 3339 time of the last save
+	Calibration CameraCalibration `json:"calibration"`
+}
+
+// Source names what the camera is: the device path or the URL.
+func (c CameraConfig) Source() string {
+	if c.Device != "" {
+		return c.Device
+	}
+	return c.URL
+}
+
+// MigrateCalibration turns a calibration saved before profiles existed into the first profile.
+func (c *CameraConfig) MigrateCalibration() {
+	if len(c.Calibrations) == 0 && c.Calibration != nil {
+		c.Calibrations = []CalibrationProfile{{ID: "default", Name: "Calibration", Source: c.Source(), Calibration: *c.Calibration}}
+		c.ActiveCalibration = "default"
+	}
+	c.deriveCalibration()
+}
+
+// deriveCalibration sets Calibration from the active profile (nil when none is active).
+func (c *CameraConfig) deriveCalibration() {
+	c.Calibration = nil
+	for _, p := range c.Calibrations {
+		if p.ID == c.ActiveCalibration {
+			cal := p.Calibration
+			c.Calibration = &cal
+		}
+	}
+}
+
+func (c CameraConfig) validateCalibrations() error {
+	if len(c.Calibrations) > maxCalibrationProfiles {
+		return fmt.Errorf("at most %d calibration profiles", maxCalibrationProfiles)
+	}
+	seen := map[string]bool{}
+	for i := range c.Calibrations {
+		p := &c.Calibrations[i]
+		p.Name = strings.TrimSpace(p.Name)
+		switch {
+		case p.ID == "" || len(p.ID) > 64 || seen[p.ID]:
+			return errors.New("calibration profiles need unique IDs")
+		case p.Name == "" || len(p.Name) > 60:
+			return errors.New("calibration profile names must be 1 to 60 characters")
+		}
+		seen[p.ID] = true
+		if err := p.Calibration.validate(); err != nil {
+			return err
+		}
+	}
+	if c.ActiveCalibration != "" && !seen[c.ActiveCalibration] {
+		return errors.New("the active calibration profile does not exist")
+	}
+	return nil
+}
+
+// CameraCalibration is stored as the UI computed it (see ui/src/lib/calibration.ts).
+type CameraCalibration struct {
+	Size [2]float64 `json:"size"` // camera frame the points were picked on, px
+	H    []float64  `json:"H"`    // 3x3 homography, row-major
+	K1   float64    `json:"k1"`
+	K2   float64    `json:"k2"`
+	RMS  float64    `json:"rms"` // fit error, mm
+	// What the fit came from, so the calibration can be opened and edited again.
+	Grid   *CalibrationGrid `json:"grid,omitempty"`
+	Points []CalibrationDot `json:"points,omitempty"`
+}
+
+// CalibrationGrid describes the printed mat the points belong to.
+type CalibrationGrid struct {
+	Cols    int     `json:"cols"`
+	Rows    int     `json:"rows"`
+	Pitch   float64 `json:"pitch"`   // mm between dots
+	OriginX float64 `json:"originX"` // bed position of the lower-left dot, mm
+	OriginY float64 `json:"originY"`
+	Dot     float64 `json:"dot"` // dot width, mm
+}
+
+// CalibrationDot is one picked dot: its place on the mat and where it is in the camera frame.
+type CalibrationDot struct {
+	I int     `json:"i"`
+	J int     `json:"j"`
+	X float64 `json:"x"` // camera pixels
+	Y float64 `json:"y"`
+}
+
+func (c *CameraCalibration) validate() error {
+	if c == nil {
+		return nil
+	}
+	if len(c.H) != 9 || c.Size[0] <= 0 || c.Size[1] <= 0 {
+		return errors.New("camera calibration is incomplete")
+	}
+	for _, v := range append([]float64{c.K1, c.K2, c.RMS}, c.H...) {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return errors.New("camera calibration has invalid numbers")
+		}
+	}
+	if g := c.Grid; g != nil {
+		if g.Cols < 2 || g.Rows < 2 || g.Cols > 100 || g.Rows > 100 || g.Pitch <= 0 || g.Pitch > 100 || g.Dot < 0 || g.Dot > 100 {
+			return errors.New("camera calibration mat is out of range")
+		}
+		for _, v := range []float64{g.OriginX, g.OriginY} {
+			if math.IsNaN(v) || math.IsInf(v, 0) {
+				return errors.New("camera calibration mat has invalid numbers")
+			}
+		}
+		if len(c.Points) > g.Cols*g.Rows {
+			return errors.New("camera calibration has more points than the mat has dots")
+		}
+		for _, p := range c.Points {
+			if p.I < 0 || p.I >= g.Cols || p.J < 0 || p.J >= g.Rows || math.IsNaN(p.X) || math.IsNaN(p.Y) || math.IsInf(p.X, 0) || math.IsInf(p.Y, 0) {
+				return errors.New("camera calibration has an invalid point")
+			}
+		}
+	} else if len(c.Points) > 0 {
+		return errors.New("camera calibration points need the mat description")
+	}
+	return nil
 }
 
 type CameraDevice struct {
@@ -82,21 +217,51 @@ type camera struct {
 	cfg     CameraConfig
 	viewers map[chan []byte]struct{}
 	stop    context.CancelFunc
+	done    chan struct{} // closed when the latest capture has exited
 	last    []byte
 	err     error
+	runFn   func(ctx context.Context, cfg CameraConfig) // the capture itself; replaced in tests
 }
 
 func newCamera(cfg CameraConfig) *camera {
-	return &camera{cfg: cfg, viewers: map[chan []byte]struct{}{}}
+	c := &camera{cfg: cfg, viewers: map[chan []byte]struct{}{}}
+	c.runFn = c.run
+	return c
 }
 
+// start launches a capture with cfg and must be called with c.mu held. The new capture waits until the previous one
+// has exited, so the camera device is free again (ffmpeg needs a moment to release it); it runs without c.mu.
+func (c *camera) start(cfg CameraConfig) {
+	ctx, cancel := context.WithCancel(context.Background())
+	prev, done := c.done, make(chan struct{})
+	c.stop, c.done = cancel, done
+	go func() {
+		defer close(done)
+		if prev != nil {
+			<-prev
+		}
+		if ctx.Err() != nil {
+			return // stopped again while waiting
+		}
+		c.runFn(ctx, cfg)
+	}()
+}
+
+// configure applies a new camera configuration. ffmpeg only restarts when what it captures changed (device, size,
+// frame rate): saving anything else, such as a calibration, must not cut the live picture. When it does restart and
+// someone is watching, the stream resumes on its own with the new settings.
 func (c *camera) configure(cfg CameraConfig) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	same := c.cfg.Device == cfg.Device && c.cfg.Width == cfg.Width && c.cfg.Height == cfg.Height && c.cfg.FPS == cfg.FPS
 	c.cfg = cfg
-	if c.stop != nil {
-		c.stop() // viewers reconnect and start the new device
-		c.stop = nil
+	if same || c.stop == nil {
+		return
+	}
+	c.stop()
+	c.stop = nil
+	if len(c.viewers) > 0 && cfg.Device != "" {
+		c.start(cfg)
 	}
 }
 
@@ -109,9 +274,7 @@ func (c *camera) subscribe() (chan []byte, func(), error) {
 	ch := make(chan []byte, 2)
 	c.viewers[ch] = struct{}{}
 	if c.stop == nil {
-		ctx, cancel := context.WithCancel(context.Background())
-		c.stop = cancel
-		go c.run(ctx, c.cfg)
+		c.start(c.cfg)
 	}
 	return ch, func() {
 		c.mu.Lock()
