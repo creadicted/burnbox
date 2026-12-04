@@ -359,6 +359,9 @@ export function Bed(props: Props) {
                       style={{ fill: q.mode === 'engrave' ? burnt : 'none', fillOpacity: burn && i / all.length < burn.cut ? 0.9 : 0.1 + tone * 0.5 }} />
                   )
                 })}
+                {job!.grid?.labels?.map((pa, i) => (
+                  <path key={'l' + i} d={d(pa)} className="vec engrave" fill="none" style={{ stroke: burn && burn.cut > 0 ? burnt : undefined, strokeWidth: 0.25, opacity: 0.7 }} />
+                ))}
                 {picked && (() => {
                   const h = picked.hit
                   if (h.kind === 'cell' && job!.grid) {

@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.4.3]
+
+- The bed preview of a test grid now shows the burned labels (titles, axis names, power and speed numbers) next to the squares. They were always burned, but only the squares were drawn. The grid JSON carries them as `labels`.
+
 ## [0.4.2]
 
 - Automatic releases: `.github/workflows/auto-release.yml` runs on every push to `main`; when `VERSION` changed and the tag `vX.Y.Z` does not exist, it creates the tag and calls `release.yml`, which builds and publishes the GitHub Release (archives, `.deb` packages, Windows installer, `SHA256SUMS`, changelog entry as notes). A `VERSION` that is not `X.Y.Z`, or a missing `CHANGELOG.md` entry, fails the run instead of releasing. It can also be started by hand to publish the current `VERSION` when its tag is missing. `release.yml` is now callable (`workflow_call`, input `tag`) and still starts from a `v*` tag pushed by hand, because a tag pushed with the workflow token does not start other workflows. The decision lives in `packaging/release-check.sh`, tested by `packaging/release-check.test.sh`.

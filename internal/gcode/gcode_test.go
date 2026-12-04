@@ -139,9 +139,19 @@ func TestTestGrid(t *testing.T) {
 				t.Fatalf("%s %s: speeds %v..%v", mode, s.Mode, top, bottom)
 			}
 		}
+		w, h := g.Size()
+		if len(g.Labels) == 0 {
+			t.Fatalf("%s: no label strokes", mode)
+		}
+		for _, st := range g.Labels {
+			for _, q := range st {
+				if q.X < -0.01 || q.Y < -0.01 || q.X > w+0.01 || q.Y > h+0.01 {
+					t.Fatalf("%s: label point %+v outside %v x %v", mode, q, w, h)
+				}
+			}
+		}
 		lines := g.Generate(Preset{MaxS: 1000, TravelSpeed: 6000, LineInterval: 0.1})
 		a := Analyze(lines, 6000)
-		w, h := g.Size()
 		if a.Bounds.MinX < -0.01 || a.Bounds.MinY < -0.01 || a.Bounds.MaxX > w+0.01 || a.Bounds.MaxY > h+0.01 {
 			t.Fatalf("%s: bounds %+v exceed %v x %v", mode, a.Bounds, w, h)
 		}
