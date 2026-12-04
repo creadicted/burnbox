@@ -53,18 +53,39 @@ export const invert3 = (m: number[]): number[] => {
   return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det]
 }
 
-/** Bed mm to camera pixel (inverts the homography, then iterates to put the lens distortion back). */
-export function bedToCam(c: CameraCalibration, p: Pt): Pt {
-  const q = applyH(invert3(c.H), p)
-  let n = { ...q }
-  for (let i = 0; i < 12; i++) {
-    const r2 = n.x * n.x + n.y * n.y
-    const f = 1 + c.k1 * r2 + c.k2 * r2 * r2
-    n = { x: q.x / f, y: q.y / f }
+/**
+ * Inverse of the radial model: finds n with n * (1 + k1 |n|^2 + k2 |n|^4) = q. It solves for the radius with
+ * Newton's method, which keeps converging for strong distortion where a plain fixed-point loop drifts.
+ */
+export function distort(q: Pt, k1: number, k2: number): Pt {
+  const rq = Math.hypot(q.x, q.y)
+  if (rq < 1e-12) return { ...q }
+  let r = rq
+  for (let i = 0; i < 30; i++) {
+    const r2 = r * r
+    const g = r * (1 + k1 * r2 + k2 * r2 * r2) - rq
+    const d = 1 + 3 * k1 * r2 + 5 * k2 * r2 * r2
+    if (Math.abs(d) < 1e-9) break
+    const step = g / d
+    r = Math.max(0, r - step)
+    if (Math.abs(step) < 1e-12) break
   }
+  return { x: (q.x * r) / rq, y: (q.y * r) / rq }
+}
+
+/** Bed mm to camera pixel (inverts the homography, then puts the lens distortion back). */
+export function bedToCam(c: CameraCalibration, p: Pt): Pt {
+  const n = distort(applyH(invert3(c.H), p), c.k1, c.k2)
   const [w, h] = c.size
   const s = Math.max(w, h) / 2
   return { x: n.x * s + w / 2, y: n.y * s + h / 2 }
+}
+
+/** A calibration only describes the camera it was made for: keep it only while the source stays the same. */
+export function withSource<T extends { device?: string; url?: string; calibration?: CameraCalibration }>(cam: T, patch: Partial<T>): T {
+  const next = { ...cam, ...patch }
+  const same = (next.device ?? '') === (cam.device ?? '') && (next.url ?? '') === (cam.url ?? '')
+  return { ...next, calibration: same ? cam.calibration : undefined }
 }
 
 /** Solve A x = b by Gaussian elimination with partial pivoting. Returns null for a singular system. */

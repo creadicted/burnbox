@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type CameraDevice, type Config, type ConfigResponse, type MachineState, type PortInfo } from '../../lib/api'
+import { withSource } from '../../lib/calibration'
 import {
   Button, cx, IconAdjustmentsHorizontal, IconCamera, IconCpu, IconPlugConnectedX, IconRefresh, IconUsb,
   Input, NumField, Segmented, Sheet,
@@ -166,7 +167,7 @@ function CameraColumn({ d, setD }: ColProps) {
         onChange={(v) => { setForced(v); if (v === 'none') pick({}) }} />
       {shown === 'usb' && (
         <label className="fl" style={{ marginTop: 10 }}>Device
-          <select className="bb-input" value={cam.device ?? ''} onChange={(e) => e.target.value && pick({ ...cam, device: e.target.value, url: '' })}>
+          <select className="bb-input" value={cam.device ?? ''} onChange={(e) => e.target.value && pick(withSource(cam, { device: e.target.value, url: '' }))}>
             <option value="">{cams.length ? 'Pick a camera' : 'No USB camera found'}</option>
             {cams.map((c) => <option key={c.path} value={c.path}>{c.name || c.path}</option>)}
           </select>
@@ -175,7 +176,7 @@ function CameraColumn({ d, setD }: ColProps) {
       {shown === 'url' && (
         <label className="fl" style={{ marginTop: 10 }}>Camera URL
           <Input type="url" placeholder="http://camera.local/stream.mjpg" value={cam.url ?? ''}
-            onChange={(e) => setD({ ...d, cfg: { ...d.cfg, camera: { ...cam, device: '', url: e.target.value } } })}
+            onChange={(e) => setD({ ...d, cfg: { ...d.cfg, camera: withSource(cam, { device: '', url: e.target.value }) } })}
             onBlur={() => cam.url && pick({ ...cam, device: '' })} />
         </label>
       )}

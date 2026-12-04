@@ -53,3 +53,22 @@ test('click noise of 1 px stays below 1 mm', () => {
 test('degenerate points return null', () => {
   assert.equal(fitCamera(samples([[0, 0], [1, 0], [2, 0], [3, 0]]), [640, 480]), null)
 })
+
+test('strong lens distortion round-trips to a fraction of a pixel', () => {
+  for (const [k1, k2] of [[0.5, 0.1], [-0.3, 0.05], [0.8, 0.3]]) {
+    const strong: CameraCalibration = { ...truth, k1, k2 }
+    for (const px of [[1152, 616], [20, 30], [640, 360], [1270, 10], [100, 700]]) {
+      const bed = camToBed(strong, { x: px[0], y: px[1] })
+      const back = bedToCam(strong, bed)
+      assert.ok(Math.hypot(back.x - px[0], back.y - px[1]) < 0.01, `k=${k1},${k2} at ${px}: off by ${Math.hypot(back.x - px[0], back.y - px[1])} px`)
+    }
+  }
+})
+
+test('withSource keeps the calibration only while the camera source is unchanged', async () => {
+  const { withSource } = await import('../src/lib/calibration.ts')
+  const cam = { device: '/dev/video0', url: '', calibration: truth }
+  assert.equal(withSource(cam, { device: '/dev/video0', url: '' }).calibration, truth)
+  assert.equal(withSource(cam, { device: '/dev/video2', url: '' }).calibration, undefined)
+  assert.equal(withSource(cam, { device: '', url: 'http://x/stream' }).calibration, undefined)
+})

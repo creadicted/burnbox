@@ -14,11 +14,17 @@ uniform float gray;
 void main(){
   vec3 q = hinv * vec3(uv.x * bed.x, uv.y * bed.y, 1.0);
   vec2 qu = q.xy / q.z;
-  vec2 n = qu;
-  for (int i = 0; i < 12; i++) {
-    float r2 = dot(n, n);
-    n = qu / (1.0 + k.x * r2 + k.y * r2 * r2);
+  // radius of the distorted point: Newton's method on r * (1 + k1 r^2 + k2 r^4) = |qu|
+  float rq = length(qu);
+  float r = rq;
+  for (int i = 0; i < 30; i++) {
+    float r2 = r * r;
+    float g = r * (1.0 + k.x * r2 + k.y * r2 * r2) - rq;
+    float d = 1.0 + 3.0 * k.x * r2 + 5.0 * k.y * r2 * r2;
+    if (abs(d) < 1e-6) break;
+    r = max(r - g / d, 0.0);
   }
+  vec2 n = rq > 1e-9 ? qu * (r / rq) : qu;
   vec2 px = n * (max(size.x, size.y) * 0.5) + size * 0.5;
   vec2 t = px / size;
   if (t.x < 0.0 || t.y < 0.0 || t.x > 1.0 || t.y > 1.0) { gl_FragColor = vec4(0.0); return; }
@@ -69,7 +75,7 @@ export function CameraUnderlay({ src, cal, bedW, bedH, gray, width, height }: {
     const frame = () => {
       if (dead) return
       raf = requestAnimationFrame(frame)
-      if (!im.complete || !im.naturalWidth) return
+      if (!im.naturalWidth) return // an MJPEG stream never reports complete, but has dimensions once a frame is decoded
       const { cal, bedW, bedH, gray } = live.current
       try {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im)
