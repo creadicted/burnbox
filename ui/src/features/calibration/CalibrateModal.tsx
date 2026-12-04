@@ -199,6 +199,11 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
   const canMove = laser.canMove
   const needHome = laser.needHome // homing is on and has not run: the position the controller reports means nothing yet
   const posOk = machine.connected && !needHome
+  const [reconnecting, setReconnecting] = useState(false)
+  const reconnect = async () => {
+    setMoveMsg(''); setReconnecting(true)
+    try { await api.connect(cfg.config.serialPort, cfg.config.baud || 115200) } catch (e) { setMoveMsg((e as Error).message) } finally { setReconnecting(false) }
+  }
   const home = async () => { setMoveMsg(''); try { await api.home() } catch (e) { setMoveMsg((e as Error).message) } }
   // The laser is the ground truth: put a dot under the head, say which dot it is, and the mat position follows.
   const anchorTo = (i: number, j: number) => setGrid({ ...grid, originX: round1(laser.pos.x - i * grid.pitch), originY: round1(laser.pos.y - j * grid.pitch) })
@@ -300,6 +305,7 @@ export function CalibrateModal({ cfg, machine, laser, act, onClose, onSaved, onN
           <span className={`small mono ${needHome ? 'error' : 'muted'}`} title={needHome ? 'The laser has not been homed, so its position is unknown' : 'Laser position'}>
             {!machine.connected ? 'laser offline' : needHome ? 'not homed' : `laser X ${round1(laser.pos.x)} Y ${round1(laser.pos.y)}`}
           </span>
+          {!machine.connected && <Button size="sm" variant="primary" disabled={reconnecting} onClick={reconnect}>{reconnecting ? 'Reconnecting…' : 'Reconnect'}</Button>}
           <Button size="sm" variant={needHome ? 'primary' : 'ghost'} disabled={!machine.connected || laser.busy} onClick={home}>Home</Button>
         </div>
         <div className="cal-zoom" role="group" aria-label="Zoom the picture">
