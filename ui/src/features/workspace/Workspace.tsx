@@ -11,7 +11,10 @@ import { MachineSheet } from '../machine/MachineSheet'
 import { SettingsGuide, type GuideTab } from '../guide/SettingsGuide'
 import { Bed, type BedView } from './Bed'
 import { ImportDialog, type Pending } from './ImportDialog'
+import { GridPanel } from './GridPanel'
 import { Inspector, type Tab } from './Inspector'
+import { gridSquares } from '../../lib/inspect'
+import { prefsOf } from '../../lib/prefs'
 import { MaterialPicker } from './MaterialPicker'
 import { RunBar } from './RunBar'
 import { StatusBar } from './StatusBar'
@@ -51,6 +54,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const [matOpen, setMatOpen] = useState(false)
   const [ticked, setTicked] = useState<Record<number, boolean>>({})
   const [dismissed, setDismissed] = useState('')
+  const [gridPick, setGridPick] = useState<number | null>(null) // the picked square of a test grid, as an index of gridSquares()
   const [zoom, setZoom] = useState(100)
   const [camFallback, setCamFallback] = useState<string | null>(null) // why the calibrated camera picture is not calibrated
   const [fitKey, setFitKey] = useState(0)
@@ -173,7 +177,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
 
   const clearJob = () => act(async () => {
     await api.clearJob()
-    setJob(null); setZone(null); setHistory([]); full.current = null; image.current = null
+    setJob(null); setGridPick(null); setZone(null); setHistory([]); full.current = null; image.current = null
     resetPreview(); dismiss(); setUserStep('place')
   })
 
@@ -216,6 +220,28 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
       setPending(null)
     })
   }
+
+  // ---- test grid session ----
+  const square = job?.grid && gridPick !== null ? gridSquares(job.grid)[gridPick] ?? null : null
+  const refineGrid = () => act(async () => {
+    if (!square) return
+    const j = await api.refineTestGrid(square.section, square.square)
+    setJob(j); setGridPick(null); afterLoad(null)
+    notify(`Round ${j.grid?.round} placed next to the last one. Frame it, then hold Start.`)
+  })
+  const startOverGrid = () => act(async () => {
+    if (!job?.grid) return
+    const j = await api.testGrid(job.grid.mode, { x: 10, y: 10 }, true)
+    setJob(j); setGridPick(null); afterLoad(null)
+    notify('A new test grid placed after the last board. Frame it, then hold Start.')
+  })
+  const saveSquare = () => act(async () => {
+    if (!square) return
+    const c = square.cell
+    await api.savePreset({ ...cfg.preset, [square.mode === 'engrave' ? 'score' : 'cut']: { power: c.power, speed: c.speed, passes: c.passes } })
+    onCfg(await api.config())
+    notify(`Saved to ${cfg.preset.name}`)
+  })
 
   // ---- run controls ----
   const stop = useCallback(() => {
@@ -281,7 +307,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
 
       <main className="main">
         <section className="stage">
-          <Bed cfg={cfg} job={job} preview={preview} machine={machine} locked={running} frozen={frozen} tool={tool} view={view}
+          <Bed cfg={cfg} job={job} preview={preview} machine={machine} pickedCell={square ? gridPick : null} onPickCell={setGridPick} locked={running} frozen={frozen} tool={tool} view={view}
             burn={burnFrac !== null ? info.burn : null} zone={zone} onZone={setZone} canResize={canResize}
             fitKey={fitKey} onZoom={setZoom} onGoTo={goTo} cameraSrc={cameraSrc} camFallback={camFallback} onCamFallback={setCamFallback}
             onMove={(p) => moveJob(p)} onResize={resizeJob} onFile={openFile} />
@@ -319,7 +345,8 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
 
         <Inspector cfg={cfg} machine={machine} job={job} preview={preview} tab={tab} onTab={setTab} running={running || frozen} canResize={canResize}
           laser={laser} act={act} onOpen={() => input.current?.click()} onClear={clearJob}
-          onMove={(p) => moveJob(p)} onWidth={setWidth} onOps={setOps} onGuide={() => openGuide('basics', 'Power')}>
+          onMove={(p) => moveJob(p)} onWidth={setWidth} onOps={setOps} onGuide={() => openGuide('basics', 'Power')}
+          gridPanel={job?.grid ? <GridPanel grid={job.grid} square={square} unit={prefsOf(cfg.config).speedUnit} material={cfg.preset.name} busy={running} onRefine={refineGrid} onSave={saveSquare} onStartOver={startOverGrid} /> : undefined}>
           <RunBar step={step} onStep={goStep} cfg={cfg} machine={machine} job={job} checks={checks} defaultChecks={checks === DEFAULT_CHECKS} ticked={ticked} onTick={(i) => setTicked((t) => ({ ...t, [i]: !t[i] }))}
             info={info} pct={pct} result={result} zoneReady={tool === 'zone' && !!zone} canRun={canRun} canMove={canMove} needHome={laser.needHome}
             onFrame={() => act(api.frame)} onZone={() => zone && act(() => api.zone(zone))} onStart={() => act(api.start)}

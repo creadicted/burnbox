@@ -18,19 +18,19 @@ const segDist = (p: Point, a: Point, b: Point) => {
 }
 const polyDist = (p: Point, pts: Point[]) => pts.reduce((m, q, i) => (i ? Math.min(m, segDist(p, pts[i - 1], q)) : m), Infinity)
 
-export type GridSquare = { mode: 'engrave' | 'cut'; cell: { power: number; speed: number; passes: number }; x: number; y: number; row: number; col: number }
+export type GridSquare = { mode: 'engrave' | 'cut'; cell: { power: number; speed: number; passes: number }; x: number; y: number; row: number; col: number; /** Which grid of the board and which square of it: what the refine request needs. */ section: number; square: number }
 
 /** Every square of a test grid, in burn order (engrave grids first), x and y the lower-left corner on the board. */
 export function gridSquares(g: NonNullable<Job['grid']>): GridSquare[] {
   const out: GridSquare[] = []
   for (const mode of ['engrave', 'cut'] as const) {
-    for (const s of g.sections) {
-      if (s.mode !== mode) continue
+    g.sections.forEach((s, section) => {
+      if (s.mode !== mode) return
       s.cells.forEach((cell, i) => {
         const col = i % s.cols, row = Math.floor(i / s.cols)
-        out.push({ mode, cell, row, col, x: s.x + col * (g.cell + g.gap), y: s.y + row * (g.cell + g.gap) })
+        out.push({ mode, cell, row, col, section, square: i, x: s.x + col * (g.cell + g.gap), y: s.y + row * (g.cell + g.gap) })
       })
-    }
+    })
   }
   return out
 }

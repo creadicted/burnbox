@@ -82,6 +82,7 @@ export function RunBar(p: RunProps) {
           <b>{res.error ? `Stopped at ${res.pct.toFixed(0)} %` : `Finished in ${fmtTime(res.seconds)}`}</b>
           {res.error && res.error !== 'stopped' && <span className="muted small"> {res.error}</span>}
         </p>
+        {p.job.grid && <p className="msg">Click the best square on the bed, then refine around it or save it.</p>}
         {hasCut && asked === '' && (
           <div className="ask">
             <span>Did it cut through?</span>

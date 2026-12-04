@@ -171,7 +171,8 @@ export const api = {
   setJobOps: (o: Partial<Ops> & { reset?: boolean }) => call<Job>('POST', '/api/job/ops', o),
   setOffset: (p: Point) => call<Job>('POST', '/api/job/offset', p),
   testGridSpec: (mode: TestGrid['mode']) => call<TestGrid>('GET', `/api/testgrid?mode=${mode}`),
-  testGrid: (mode: TestGrid['mode'], origin: Point) => call<Job>('POST', '/api/testgrid', { mode, origin }),
+  /** Round 1 of a test session. With `next` it goes after the boards already on the bed instead of at `origin`. */
+  testGrid: (mode: TestGrid['mode'], origin: Point, next = false) => call<Job>('POST', '/api/testgrid', { mode, origin, next }),
   /** The next round of a test session, zoomed in on a square of the current test grid and placed beside it. */
   refineTestGrid: (section: number, square: number) => call<Job>('POST', '/api/testgrid/refine', { section, square }),
   presets: () => call<{ presets: Preset[]; active: string }>('GET', '/api/presets'),

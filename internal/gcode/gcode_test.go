@@ -152,7 +152,7 @@ func TestTestGrid(t *testing.T) {
 			}
 		}
 		w, h := g.Size()
-		if w > 120 || h > 60 {
+		if w > 95 || h > 45 {
 			t.Fatalf("%s: board %v x %v mm is not small", mode, w, h)
 		}
 		if len(g.Labels) == 0 {

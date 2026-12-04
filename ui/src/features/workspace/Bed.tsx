@@ -15,6 +15,8 @@ const clampN = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), 
 
 type Props = {
   cfg: ConfigResponse; job: Job | null; preview: string | null; machine: MachineState
+  /** The picked square of a test grid (index in `gridSquares` order), and what to call when one is clicked. */
+  pickedCell?: number | null; onPickCell?: (index: number) => void
   locked: boolean; /** Placed and checked: the job can't be moved or scaled any more. */ frozen: boolean; tool: Tool; view: BedView; burn: Burn | null
   zone: Zone | null; onZone: (z: Zone | null) => void
   canResize: boolean
@@ -35,7 +37,7 @@ type Props = {
 }
 
 export function Bed(props: Props) {
-  const { cfg, job, preview, machine, locked, frozen, tool, view, burn, zone, onZone, canResize, fitKey, onZoom, onGoTo, cameraSrc, camFallback, onCamFallback, onMove, onResize, onFile } = props
+  const { cfg, job, preview, machine, pickedCell, onPickCell, locked, frozen, tool, view, burn, zone, onZone, canResize, fitKey, onZoom, onGoTo, cameraSrc, camFallback, onCamFallback, onMove, onResize, onFile } = props
   const W = cfg.bedWidth, H = cfg.bedHeight
   const prefs = prefsOf(cfg.config)
   const wrap = useRef<HTMLDivElement>(null)
@@ -192,6 +194,10 @@ export function Bed(props: Props) {
       return
     }
     if (tool === 'move') { onGoTo(inBed(toBed(e))); return }
+    if (job?.grid && onPickCell && (tool === 'select' || tool === 'inspect')) {
+      const cellHit = hitTest(job, toBed(e), 0)
+      if (cellHit?.kind === 'cell') onPickCell(cellHit.index)
+    }
     if (tool === 'inspect') {
       const r = wrap.current!.getBoundingClientRect()
       const hit = job ? hitTest(job, toBed(e), Math.max(prefs.clickTolerance, 4) / c.s) : null
@@ -362,6 +368,10 @@ export function Bed(props: Props) {
                 {job!.grid?.labels?.map((pa, i) => (
                   <path key={'l' + i} d={d(pa)} className="vec engrave" fill="none" style={{ stroke: burn && burn.cut > 0 ? burnt : undefined, strokeWidth: 0.25, opacity: 0.7 }} />
                 ))}
+                {pickedCell != null && job!.grid && (() => {
+                  const g = job!.grid, q = gridSquares(g)[pickedCell]
+                  return q ? <rect className="pick" x={off.x + q.x} y={H - off.y - q.y - g.cell} width={g.cell} height={g.cell} /> : null
+                })()}
                 {picked && (() => {
                   const h = picked.hit
                   if (h.kind === 'cell' && job!.grid) {

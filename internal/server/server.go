@@ -568,11 +568,27 @@ func (s *Server) loadGrid(g gcode.TestGrid, origin gcode.Point, first bool) (*Jo
 	return j, nil
 }
 
+// nextGridOrigin is where a board of w × h mm goes after the test grid job
+// prev: right of it, or on a new row behind it when the row is full.
+func (s *Server) nextGridOrigin(prev *Job, w, h float64) (gcode.Point, error) {
+	bw, bh := s.bed()
+	o := gcode.Point{X: prev.Offset.X + prev.Grid.Width + gcode.BoardGap, Y: prev.Offset.Y}
+	if o.X+w > bw {
+		o = gcode.Point{X: prev.Grid.RowX, Y: prev.Offset.Y + max(prev.Grid.Height, h) + gcode.BoardGap}
+	}
+	if o.X+w > bw || o.Y+h > bh {
+		return o, fmt.Errorf("no room left on the bed for another %.0f × %.0f mm grid: move the first board or clear the bed", w, h)
+	}
+	return o, nil
+}
+
 // postTestGrid starts a test session: the first round, centred on the material.
+// With Next it goes after the boards of the session on the bed.
 func (s *Server) postTestGrid(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Mode   string
 		Origin gcode.Point
+		Next   bool // place it after the current test grid instead of at Origin, so earlier boards are not burned over
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		fail(w, 400, err)
@@ -587,7 +603,20 @@ func (s *Server) postTestGrid(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err)
 		return
 	}
-	j, err := s.loadGrid(g, req.Origin, true)
+	origin, first := req.Origin, true
+	s.mu.Lock()
+	prev := s.job
+	s.mu.Unlock()
+	if req.Next && prev != nil && prev.Grid != nil {
+		o, err := s.nextGridOrigin(prev, g.Width, g.Height)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		g.RowX = prev.Grid.RowX
+		origin, first = o, false
+	}
+	j, err := s.loadGrid(g, origin, first)
 	if err != nil {
 		fail(w, 400, err)
 		return
@@ -624,13 +653,9 @@ func (s *Server) postTestGridRefine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g := gcode.BuildTestGrid([]gcode.SectionSpec{spec}, prev.Grid.Round+1)
-	bw, bh := s.bed()
-	o := gcode.Point{X: prev.Offset.X + prev.Grid.Width + gcode.BoardGap, Y: prev.Offset.Y}
-	if o.X+g.Width > bw {
-		o = gcode.Point{X: prev.Grid.RowX, Y: prev.Offset.Y + max(prev.Grid.Height, g.Height) + gcode.BoardGap}
-	}
-	if o.X+g.Width > bw || o.Y+g.Height > bh {
-		fail(w, 400, fmt.Errorf("no room left on the bed for another %.0f × %.0f mm grid: move the first board or clear the bed", g.Width, g.Height))
+	o, err := s.nextGridOrigin(prev, g.Width, g.Height)
+	if err != nil {
+		fail(w, 400, err)
 		return
 	}
 	g.RowX = prev.Grid.RowX

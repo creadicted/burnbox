@@ -7,19 +7,19 @@ import (
 	"strings"
 )
 
-// Test grid squares are 6 mm with 2 mm gaps, five across and five down.
+// Test grid squares are 5 mm with 1.5 mm gaps, five across and five down.
 const (
-	GridCell = 6.0
-	GridGap  = 2.0
+	GridCell = 5.0
+	GridGap  = 1.5
 	// BoardGap is the space left between two boards of one test session.
-	BoardGap = 5.0
+	BoardGap = 4.0
 
 	gridSteps    = 5    // squares across and down
-	gridLeft     = 14.0 // mm left of a grid for the speed numbers and label
-	gridTop      = 15.0 // mm above a grid for the numbers, the axis name and the title
-	gridSections = 10.0 // mm between the two grids of a "both" board
-	numHeight    = 2.5  // mm, numbers
-	titleHeight  = 3.0  // mm, titles and axis names
+	gridLeft     = 11.0 // mm left of a grid for the speed numbers and label
+	gridTop      = 11.5 // mm above a grid for the numbers, the axis name and the title
+	gridSections = 8.0  // mm between the two grids of a "both" board
+	numHeight    = 2.0  // mm, numbers
+	titleHeight  = 2.5  // mm, titles and axis names
 
 	// Labels are burned lightly, whatever the grid squares use.
 	labelPower = 40.0
@@ -302,15 +302,15 @@ func (g TestGrid) labelStrokes() [][]Point {
 		if s.ColAxis == "passes" {
 			axis = "PASSES"
 		}
-		strokes = append(strokes, TextStrokes(title, s.X, top+11, titleHeight, false)...)
-		strokes = append(strokes, TextStrokes(axis, s.X+(side-TextWidth(axis, titleHeight))/2, top+6.5, titleHeight, false)...)
+		strokes = append(strokes, TextStrokes(title, s.X, top+8.5, titleHeight, false)...)
+		strokes = append(strokes, TextStrokes(axis, s.X+(side-TextWidth(axis, titleHeight))/2, top+5, titleHeight, false)...)
 		strokes = append(strokes, TextStrokes("SPEED", s.X-gridLeft+titleHeight, s.Y+(side-TextWidth("SPEED", titleHeight))/2, titleHeight, true)...)
 		for c := 0; c < s.Cols; c++ {
 			t := strconv.Itoa(int(s.Cells[c].Power))
 			if s.ColAxis == "passes" {
 				t = strconv.Itoa(s.Cells[c].Passes)
 			}
-			strokes = append(strokes, TextStrokes(t, s.X+float64(c)*pitch+(g.Cell-TextWidth(t, numHeight))/2, top+2, numHeight, false)...)
+			strokes = append(strokes, TextStrokes(t, s.X+float64(c)*pitch+(g.Cell-TextWidth(t, numHeight))/2, top+1.5, numHeight, false)...)
 		}
 		for r := 0; r < s.Rows; r++ {
 			t := speedLabel(s.Cells[r*s.Cols].Speed)
