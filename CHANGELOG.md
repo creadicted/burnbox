@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.4.4]
+
+- Alarm and error codes from the controller now come with their meaning: the full GRBL 1.1 alarm list (1 to 9, with homing failures told apart, for example 9: could not find the limit switch within the search distance) and more `error:n` codes. Firmware that reports the alarm in the status line (`Alarm:9`, as the Ortur 1.1f does) is covered too, not only `ALARM:n` lines. Unknown codes are shown as they are, since other firmwares number them differently. Tests in `internal/grbl/text_test.go`.
+
 ## [0.4.3]
 
 - The bed preview of a test grid now shows the burned labels (titles, axis names, power and speed numbers) next to the squares. They were always burned, but only the squares were drawn. The grid JSON carries them as `labels`.
