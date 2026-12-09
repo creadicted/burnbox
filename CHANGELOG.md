@@ -2,6 +2,41 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.4.12]
+
+- Changelog: the entries for 0.4.5 to 0.4.11 below were missing, so the automatic release refused to publish those versions (`release-check.sh` fails when `CHANGELOG.md` has no entry for `VERSION`). They are written down here, and 0.4.12 is the first release after 0.4.4; its notes cover everything since.
+
+## [0.4.11]
+
+- The power and speed the test grid labels (titles and numbers) are burned with can be set: *Labels* in the guide's *Test grid* tab, for the standard and the custom boards (defaults stay 40 % and 3000 mm/min). Later rounds and Start over keep them. API: `label` (`power` %, `speed` mm/min) in `POST /api/testgrid`, `labelPower`/`labelSpeed` in the grid, `TestGrid.WithLabels`.
+
+## [0.4.10]
+
+- The labels of a test grid on the bed preview are readable: they were drawn 0.25 px thin in the blue of the engrave lines and nearly vanished on the bed; now they are 1.2 px in the ink colour of the bed (dark on wood, light on a dark material or the plain bed) until burned.
+
+## [0.4.9]
+
+- Custom test grids: pick **Custom** in the guide's *Test grid* tab and build the test yourself. Set a base block (power, speed, passes; for example 50 % and 2 passes at a sensible speed) and let one or two settings step up and down beside it, across and/or down, with the step and the number of squares below (−) and above (+) the base block (up to 9 per direction). A single row is possible. The preview outlines the base block and a test that would leave a setting's limits is refused with the reason. Round 1 is placed like the standard boards, picking and refining work the same (steps halve, passes stay whole, the range moves past an edge you picked, and the base moves back inside 1 to 100 % power) and Start over begins the same custom test again. New `POST /api/testgrid/custom` (preview) and `custom` in `POST /api/testgrid`; boards of any size are laid out (`internal/gcode/customgrid.go`), engrave squares now repeat for their passes.
+- The standard cut board varied only speed and passes at a fixed power, so on 4 mm plywood nearly every square looked alike; the custom test is for finding the real range.
+
+## [0.4.8]
+
+- Fix: while a test grid burned, the preview marked squares as burned far ahead of the laser (with *Both*, the cut grid already looked burned while the engrave grid was still running). Progress is the share of G-code lines sent, but every square counted the same in the preview, although the engrave squares are about 95 % of the lines. The server now says where in the program each square and the labels end (`progress` and `labelsDone` in the grid, from `TestGrid.GenerateMarked`) and the bed uses that; burned cut squares also turn dark. Test: `TestTestGridMarks`.
+
+## [0.4.7]
+
+- The test grid is smaller again: 5 mm squares with 1.5 mm gaps and smaller labels, about 42 × 42 mm per board (92 × 42 mm for *Both*; was 52 × 53 and 116 × 53 mm). Boards sit 4 mm apart.
+- Picking and refining moved from the guide into the workspace, so the Place, Frame, Burn flow is not interrupted: click a square on the bed (also after the burn) and the new *Test grid, round N* panel in the inspector shows its settings with **Refine around it**, **Save as Cut / Engrave lines** and **Start over**. The finished-burn card says to pick the best square. The guide's *Test grid* tab now only explains the test and starts round 1.
+- *Start over* (and *Burn a new test grid* in the guide) places the new round 1 after the boards on the bed (`POST /api/testgrid` with `next`), instead of burning over them.
+
+## [0.4.6]
+
+- The test grid is now an iterative, small test instead of one big 10 × 10 board. Round 1 is 5 × 5 squares, centred on the engrave lines and cut values of the selected material. Engrave squares vary power across and speed down; cut squares now vary passes across and speed down, since passes decide a plywood cut. Pick the best square and press **Refine around it** (`POST /api/testgrid/refine`): the next board has finer steps (half the power step, the square root of the speed ratio) centred on that square, or the same steps shifted past the edge when the pick was on the edge of the grid (power stays within 5 to 100 %). Boards are placed to the right of the last one, wrapping to a new row behind it, and refused when the bed is full. The first board goes in the front left corner. Titles carry the round (*ENGRAVE 2*), speeds under 10 mm/s show one decimal. Tests in `internal/gcode/gcode_test.go` and `internal/server/testgrid_test.go`.
+
+## [0.4.5]
+
+- Reconnect now finds the laser again when its USB port was renamed (for example `/dev/ttyACM0` became `ttyACM1` after a replug or restart). It rescans the ports and uses the saved one if it exists, otherwise the one port that looks like a laser, and says so; with several candidates it asks you to pick one in the Machine screen. Before, it retried the saved, missing port and appeared to do nothing. The same fix applies to the Reconnect button in the camera calibration. Helper: `ui/src/lib/reconnect.ts`.
+
 ## [0.4.4]
 
 - Alarm and error codes from the controller now come with their meaning: the full GRBL 1.1 alarm list (1 to 9, with homing failures told apart, for example 9: could not find the limit switch within the search distance) and more `error:n` codes. Firmware that reports the alarm in the status line (`Alarm:9`, as the Ortur 1.1f does) is covered too, not only `ALARM:n` lines. Unknown codes are shown as they are, since other firmwares number them differently. Tests in `internal/grbl/text_test.go`.
