@@ -7,21 +7,35 @@ import (
 	"strings"
 )
 
-// Test grid squares are 8 mm with 2 mm gaps.
+// Test grid squares are 6 mm with 2 mm gaps, five across and five down.
 const (
-	GridCell = 8.0
+	GridCell = 6.0
 	GridGap  = 2.0
+	// BoardGap is the space left between two boards of one test session.
+	BoardGap = 5.0
 
-	gridSteps    = 10   // squares across and down
+	gridSteps    = 5    // squares across and down
 	gridLeft     = 14.0 // mm left of a grid for the speed numbers and label
-	gridTop      = 11.0 // mm above a grid for the power numbers and title
-	gridSections = 12.0 // mm between the two grids of a "both" board
+	gridTop      = 15.0 // mm above a grid for the numbers, the axis name and the title
+	gridSections = 10.0 // mm between the two grids of a "both" board
 	numHeight    = 2.5  // mm, numbers
 	titleHeight  = 3.0  // mm, titles and axis names
 
 	// Labels are burned lightly, whatever the grid squares use.
 	labelPower = 40.0
 	labelSpeed = 3000.0
+
+	// Limits of the values a grid walks through.
+	minPower, maxPower = 5.0, 100.0
+	minSpeed, maxSpeed = 30.0, 18000.0 // mm/min
+	maxPasses          = 20
+
+	// The first round covers a wide range around the material's values; every later round
+	// halves the step (or keeps it, to reach past an edge of the last round).
+	startPowerStep  = 15.0
+	startSpeedRatio = 1.6
+	minPowerStep    = 1.0
+	minSpeedRatio   = 1.04
 )
 
 // GridCellSpec is the setting one square of a test grid is burned with.
@@ -32,64 +46,170 @@ type GridCellSpec struct {
 }
 
 // GridSection is one grid of squares on the board: Cells[row*Cols+col], row 0
-// at the front (lowest Y, fastest speed), column 0 at the left (lowest power).
-// X and Y are the lower-left corner of the first square on the board.
+// at the front (lowest Y, fastest speed), column 0 at the left (lowest power
+// or fewest passes). X and Y are the lower-left corner of the first square on
+// the board.
 type GridSection struct {
-	Mode  string         `json:"mode"` // engrave or cut
-	Cols  int            `json:"cols"`
-	Rows  int            `json:"rows"`
-	X     float64        `json:"x"`
-	Y     float64        `json:"y"`
-	Cells []GridCellSpec `json:"cells"`
+	Mode       string         `json:"mode"`    // engrave or cut
+	ColAxis    string         `json:"colAxis"` // what changes across: power (engrave) or passes (cut)
+	Cols       int            `json:"cols"`
+	Rows       int            `json:"rows"`
+	X          float64        `json:"x"`
+	Y          float64        `json:"y"`
+	PowerStep  float64        `json:"powerStep"`  // % between columns (engrave)
+	SpeedRatio float64        `json:"speedRatio"` // factor between rows
+	Cells      []GridCellSpec `json:"cells"`
 }
 
 // TestGrid is a board of one or two grids of test squares with burned labels.
+// A test session is a series of boards (rounds): each one zooms in on the
+// square picked from the one before.
 type TestGrid struct {
 	Mode     string        `json:"mode"` // engrave, cut or both
+	Round    int           `json:"round"`
 	Cell     float64       `json:"cell"`
 	Gap      float64       `json:"gap"`
 	Width    float64       `json:"width"`
 	Height   float64       `json:"height"`
+	RowX     float64       `json:"rowX"` // bed X where a row of boards starts, to wrap back to
 	Sections []GridSection `json:"sections"`
 	Labels   [][]Point     `json:"labels"` // stroke polylines of the titles, axis names and numbers
 }
 
-// NewTestGrid returns the board for a mode. Both grids run power 10 to 100 %
-// across. Engrave varies speed from 25 mm/s (top) to 250 mm/s, cut from
-// 2 mm/s (top) to 20 mm/s, one pass. With "both" the cut grid sits left of the
-// engrave grid.
-func NewTestGrid(mode string) (TestGrid, error) {
-	g := TestGrid{Mode: mode, Cell: GridCell, Gap: GridGap}
-	var modes []string
+// SectionSpec says what one grid of a board is built around.
+type SectionSpec struct {
+	Mode       string  // engrave or cut
+	Power      float64 // %: the middle column of an engrave grid, the fixed power of a cut grid
+	Speed      float64 // mm/min, the middle row
+	Passes     int     // the middle column of a cut grid
+	PowerStep  float64 // % between engrave columns
+	SpeedRatio float64 // factor between rows
+}
+
+// StartSpecs returns the first round for a mode: wide steps centred on the
+// material's own engrave lines and cut settings.
+func StartSpecs(mode string, p Preset) ([]SectionSpec, error) {
+	cut := SectionSpec{Mode: "cut", Power: orDefault(p.Cut.Power, 100), Speed: orDefault(p.Cut.Speed, 200), Passes: max(p.Cut.Passes, 1), SpeedRatio: startSpeedRatio}
+	eng := SectionSpec{Mode: "engrave", Power: orDefault(p.Score.Power, 35), Speed: orDefault(p.Score.Speed, 3000), Passes: 1, PowerStep: startPowerStep, SpeedRatio: startSpeedRatio}
 	switch mode {
-	case "engrave", "cut":
-		modes = []string{mode}
+	case "engrave":
+		return []SectionSpec{eng}, nil
+	case "cut":
+		return []SectionSpec{cut}, nil
 	case "both":
-		modes = []string{"cut", "engrave"}
-	default:
-		return g, fmt.Errorf("mode must be engrave, cut or both")
+		return []SectionSpec{cut, eng}, nil
+	}
+	return nil, fmt.Errorf("mode must be engrave, cut or both")
+}
+
+func orDefault(v, d float64) float64 {
+	if v <= 0 {
+		return d
+	}
+	return v
+}
+
+// NewTestGrid returns the first round for a mode, centred on the preset.
+func NewTestGrid(mode string, p Preset) (TestGrid, error) {
+	specs, err := StartSpecs(mode, p)
+	if err != nil {
+		return TestGrid{}, err
+	}
+	g := BuildTestGrid(specs, 1)
+	g.Mode = mode
+	return g, nil
+}
+
+// BuildTestGrid lays out one grid per spec side by side (the cut grid left of
+// the engrave grid) and returns the board.
+func BuildTestGrid(specs []SectionSpec, round int) TestGrid {
+	g := TestGrid{Mode: specs[0].Mode, Round: round, Cell: GridCell, Gap: GridGap}
+	if len(specs) > 1 {
+		g.Mode = "both"
 	}
 	side := gridSteps*g.Cell + (gridSteps-1)*g.Gap
 	x := 0.0
-	for _, m := range modes {
-		s := GridSection{Mode: m, Cols: gridSteps, Rows: gridSteps, X: x + gridLeft}
-		for r := 0; r < gridSteps; r++ {
-			// Front row is the fastest; speed in mm/s is (10-r) steps of 25 or 2.
-			mmps := float64(gridSteps-r) * 25
-			if m == "cut" {
-				mmps = float64(gridSteps-r) * 2
-			}
-			for c := 0; c < gridSteps; c++ {
-				s.Cells = append(s.Cells, GridCellSpec{Power: float64(c+1) * 10, Speed: mmps * 60, Passes: 1})
-			}
-		}
-		g.Sections = append(g.Sections, s)
+	for _, sp := range specs {
+		g.Sections = append(g.Sections, buildSection(sp, x+gridLeft))
 		x += gridLeft + side + gridSections
 	}
 	g.Width = x - gridSections
 	g.Height = side + gridTop
 	g.Labels = g.labelStrokes()
-	return g, nil
+	return g
+}
+
+func buildSection(sp SectionSpec, x float64) GridSection {
+	s := GridSection{Mode: sp.Mode, ColAxis: "power", Cols: gridSteps, Rows: gridSteps, X: x, PowerStep: sp.PowerStep, SpeedRatio: sp.SpeedRatio}
+	var powers [gridSteps]float64
+	var passes [gridSteps]int
+	if sp.Mode == "cut" {
+		s.ColAxis = "passes"
+		start := min(max(sp.Passes-gridSteps/2, 1), maxPasses-gridSteps+1)
+		for c := range passes {
+			passes[c] = start + c
+			powers[c] = sp.Power
+		}
+	} else {
+		start := window(sp.Power, sp.PowerStep, minPower, maxPower, false)
+		for c := range powers {
+			powers[c] = math.Round(start + float64(c)*sp.PowerStep)
+			passes[c] = 1
+		}
+	}
+	// Front row is the fastest: the middle speed times the ratio, down to the middle over the ratio, two steps each way.
+	top := window(sp.Speed, sp.SpeedRatio, minSpeed, maxSpeed, true) // the slowest speed
+	for r := 0; r < gridSteps; r++ {
+		speed := math.Round(top*math.Pow(sp.SpeedRatio, float64(gridSteps-1-r))/10) * 10
+		for c := 0; c < gridSteps; c++ {
+			s.Cells = append(s.Cells, GridCellSpec{Power: powers[c], Speed: speed, Passes: passes[c]})
+		}
+	}
+	return s
+}
+
+// window returns the first value of gridSteps values around centre that are
+// step apart (linear, or by a factor when geometric), moved to stay inside
+// [lo, hi].
+func window(centre, step, lo, hi float64, geometric bool) float64 {
+	if geometric {
+		first := centre / (step * step)
+		if first*math.Pow(step, gridSteps-1) > hi {
+			first = hi / math.Pow(step, gridSteps-1)
+		}
+		return math.Max(first, lo)
+	}
+	first := centre - float64(gridSteps/2)*step
+	if first+float64(gridSteps-1)*step > hi {
+		first = hi - float64(gridSteps-1)*step
+	}
+	return math.Max(first, lo)
+}
+
+// Refine returns the spec for the next round around square i of a section:
+// per axis the step halves, unless the square sits on the edge of the grid
+// with room beyond it, then the step stays and the range moves over it.
+func (g TestGrid) Refine(section, i int) (SectionSpec, error) {
+	if section < 0 || section >= len(g.Sections) {
+		return SectionSpec{}, fmt.Errorf("no such grid")
+	}
+	s := g.Sections[section]
+	if i < 0 || i >= len(s.Cells) {
+		return SectionSpec{}, fmt.Errorf("no such square")
+	}
+	c, col, row := s.Cells[i], i%s.Cols, i/s.Cols
+	sp := SectionSpec{Mode: s.Mode, Power: c.Power, Speed: c.Speed, Passes: c.Passes, PowerStep: s.PowerStep, SpeedRatio: s.SpeedRatio}
+	if s.Mode == "engrave" {
+		edge := col == 0 && c.Power > minPower || col == s.Cols-1 && c.Power < maxPower
+		if !edge {
+			sp.PowerStep = math.Max(math.Round(s.PowerStep/2), minPowerStep)
+		}
+	}
+	edge := row == 0 && c.Speed < maxSpeed || row == s.Rows-1 && c.Speed > minSpeed
+	if !edge {
+		sp.SpeedRatio = math.Max(math.Sqrt(s.SpeedRatio), minSpeedRatio)
+	}
+	return sp, nil
 }
 
 // Size is the width and height of the whole board in mm.
@@ -161,23 +281,39 @@ func (g TestGrid) squares(sec GridSection, p Preset, n *int) []string {
 	return out
 }
 
-// labelStrokes lays out the titles, axis names and the power and speed numbers.
+// speedLabel is a speed in mm/s as burned next to a row: whole numbers from 10 mm/s up, one decimal below.
+func speedLabel(mmPerMin float64) string {
+	v := mmPerMin / 60
+	if v >= 10 {
+		return strconv.Itoa(int(math.Round(v)))
+	}
+	return strconv.FormatFloat(math.Round(v*10)/10, 'f', -1, 64)
+}
+
+// labelStrokes lays out the titles, axis names and the power (or passes) and speed numbers.
 func (g TestGrid) labelStrokes() [][]Point {
 	pitch := g.Cell + g.Gap
 	side := float64(gridSteps)*g.Cell + float64(gridSteps-1)*g.Gap
 	var strokes [][]Point
 	for _, s := range g.Sections {
 		top := s.Y + side
-		title := strings.ToUpper(s.Mode) + " TEST GRID"
-		strokes = append(strokes, TextStrokes(title, s.X, top+7.5, titleHeight, false)...)
-		strokes = append(strokes, TextStrokes("POWER", s.X+0.72*side-TextWidth("POWER", titleHeight)/2, top+7.5, titleHeight, false)...)
+		title := strings.ToUpper(s.Mode) + " " + strconv.Itoa(max(g.Round, 1))
+		axis := "POWER"
+		if s.ColAxis == "passes" {
+			axis = "PASSES"
+		}
+		strokes = append(strokes, TextStrokes(title, s.X, top+11, titleHeight, false)...)
+		strokes = append(strokes, TextStrokes(axis, s.X+(side-TextWidth(axis, titleHeight))/2, top+6.5, titleHeight, false)...)
 		strokes = append(strokes, TextStrokes("SPEED", s.X-gridLeft+titleHeight, s.Y+(side-TextWidth("SPEED", titleHeight))/2, titleHeight, true)...)
 		for c := 0; c < s.Cols; c++ {
 			t := strconv.Itoa(int(s.Cells[c].Power))
+			if s.ColAxis == "passes" {
+				t = strconv.Itoa(s.Cells[c].Passes)
+			}
 			strokes = append(strokes, TextStrokes(t, s.X+float64(c)*pitch+(g.Cell-TextWidth(t, numHeight))/2, top+2, numHeight, false)...)
 		}
 		for r := 0; r < s.Rows; r++ {
-			t := strconv.Itoa(int(math.Round(s.Cells[r*s.Cols].Speed / 60)))
+			t := speedLabel(s.Cells[r*s.Cols].Speed)
 			strokes = append(strokes, TextStrokes(t, s.X-2-TextWidth(t, numHeight), s.Y+float64(r)*pitch+(g.Cell-numHeight)/2, numHeight, false)...)
 		}
 	}

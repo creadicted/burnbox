@@ -1,0 +1,70 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/konrad/burnbox/internal/grbl"
+)
+
+func gridServer(t *testing.T, bedW, bedH float64) http.Handler {
+	t.Helper()
+	cfg := DefaultConfig()
+	cfg.MigratePresets()
+	cfg.BedWidth, cfg.BedHeight, cfg.BedFromController = bedW, bedH, false
+	return New(cfg, t.TempDir()+"/burnbox.json", grbl.New(nil)).Handler()
+}
+
+func postJSON(t *testing.T, h http.Handler, path string, body any) (int, Job) {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", path, bytes.NewReader(b)))
+	var j Job
+	json.Unmarshal(rec.Body.Bytes(), &j)
+	return rec.Code, j
+}
+
+// Rounds go to the right of each other, wrap to a row below when the row is full,
+// and stop with an error when the bed is full.
+func TestTestGridRoundsAreLaidOutOnTheBed(t *testing.T) {
+	h := gridServer(t, 140, 120) // room for two 52 mm boards in a row, two rows
+	code, j := postJSON(t, h, "/api/testgrid", map[string]any{"mode": "engrave", "origin": map[string]float64{"x": 0, "y": 0}})
+	if code != 200 || j.Grid == nil || j.Grid.Round != 1 {
+		t.Fatalf("round 1: %d %+v", code, j.Grid)
+	}
+	w, ht := j.Grid.Width, j.Grid.Height
+	first := j.Offset
+
+	code, j = postJSON(t, h, "/api/testgrid/refine", map[string]int{"section": 0, "square": 12})
+	if code != 200 || j.Grid.Round != 2 || len(j.Grid.Sections) != 1 {
+		t.Fatalf("round 2: %d", code)
+	}
+	if j.Offset.X != first.X+w+5 || j.Offset.Y != first.Y {
+		t.Fatalf("round 2 at %+v, want right of %+v", j.Offset, first)
+	}
+
+	code, j = postJSON(t, h, "/api/testgrid/refine", map[string]int{"section": 0, "square": 12})
+	if code != 200 || j.Grid.Round != 3 {
+		t.Fatalf("round 3: %d", code)
+	}
+	if j.Offset.X != first.X || j.Offset.Y != first.Y+ht+5 {
+		t.Fatalf("round 3 at %+v, want a new row behind %+v", j.Offset, first)
+	}
+
+	// Fill the second row, then there is no room left.
+	postJSON(t, h, "/api/testgrid/refine", map[string]int{"section": 0, "square": 12})
+	if code, _ = postJSON(t, h, "/api/testgrid/refine", map[string]int{"section": 0, "square": 12}); code != 400 {
+		t.Fatalf("a full bed should be refused, got %d", code)
+	}
+}
+
+func TestRefineNeedsATestGrid(t *testing.T) {
+	h := gridServer(t, 300, 200)
+	if code, _ := postJSON(t, h, "/api/testgrid/refine", map[string]int{"section": 0, "square": 0}); code != 400 {
+		t.Fatalf("got %d", code)
+	}
+}

@@ -226,6 +226,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/job/ops", s.postOps)
 	mux.HandleFunc("GET /api/testgrid", s.getTestGrid)
 	mux.HandleFunc("POST /api/testgrid", s.postTestGrid)
+	mux.HandleFunc("POST /api/testgrid/refine", s.postTestGridRefine)
 	mux.HandleFunc("GET /api/presets", s.getPresets)
 	mux.HandleFunc("POST /api/presets", s.postPreset)
 	mux.HandleFunc("DELETE /api/presets", s.deletePreset)
@@ -532,7 +533,7 @@ func (s *Server) postOps(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getTestGrid(w http.ResponseWriter, r *http.Request) {
-	g, err := gcode.NewTestGrid(r.URL.Query().Get("mode"))
+	g, err := gcode.NewTestGrid(r.URL.Query().Get("mode"), s.preset())
 	if err != nil {
 		fail(w, 400, err)
 		return
@@ -540,8 +541,34 @@ func (s *Server) getTestGrid(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, g)
 }
 
-// postTestGrid loads a test grid as the job, lower-left corner at origin (bed
-// coordinates), so Frame, Start and Stop work as for any job.
+// loadGrid makes a test grid the job with its lower-left corner at origin
+// (bed coordinates), so Frame, Start and Stop work as for any job.
+func (s *Server) loadGrid(g gcode.TestGrid, origin gcode.Point, first bool) (*Job, error) {
+	lines := g.Generate(s.preset())
+	name := "Test grid (" + g.Mode + ")"
+	if g.Round > 1 {
+		name = fmt.Sprintf("Test grid (%s, round %d)", g.Mode, g.Round)
+	}
+	j := &Job{Name: name, Source: "testgrid", Grid: &g, lines: lines, Analysis: gcode.Analyze(lines, s.config().Preset.TravelSpeed)}
+	gw, gh := g.Size()
+	bw, bh := s.bed()
+	if gw > bw || gh > bh {
+		return nil, fmt.Errorf("the %s test grid is %.0f × %.0f mm, larger than the %.0f × %.0f mm bed", g.Mode, gw, gh, bw, bh)
+	}
+	e := j.Analysis.Extent
+	origin.X = min(max(origin.X, -e.MinX), bw-max(gw, e.MaxX))
+	origin.Y = min(max(origin.Y, -e.MinY), bh-max(gh, e.MaxY))
+	if first { // a row of boards wraps back to the X of the first board
+		j.Grid.RowX = origin.X
+	}
+	s.mu.Lock()
+	j.Offset = origin
+	s.job = j
+	s.mu.Unlock()
+	return j, nil
+}
+
+// postTestGrid starts a test session: the first round, centred on the material.
 func (s *Server) postTestGrid(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Mode   string
@@ -555,26 +582,63 @@ func (s *Server) postTestGrid(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, errors.New("laser is busy"))
 		return
 	}
-	g, err := gcode.NewTestGrid(req.Mode)
+	g, err := gcode.NewTestGrid(req.Mode, s.preset())
 	if err != nil {
 		fail(w, 400, err)
 		return
 	}
-	lines := g.Generate(s.preset())
-	j := &Job{Name: "Test grid (" + g.Mode + ")", Source: "testgrid", Grid: &g, lines: lines, Analysis: gcode.Analyze(lines, s.config().Preset.TravelSpeed)}
-	gw, gh := g.Size()
-	bw, bh := s.bed()
-	if gw > bw || gh > bh {
-		fail(w, 400, fmt.Errorf("the %s test grid is %.0f × %.0f mm, larger than the %.0f × %.0f mm bed", g.Mode, gw, gh, bw, bh))
+	j, err := s.loadGrid(g, req.Origin, true)
+	if err != nil {
+		fail(w, 400, err)
 		return
 	}
-	e := j.Analysis.Extent
-	req.Origin.X = min(max(req.Origin.X, -e.MinX), bw-max(gw, e.MaxX))
-	req.Origin.Y = min(max(req.Origin.Y, -e.MinY), bh-max(gh, e.MaxY))
+	writeJSON(w, j)
+}
+
+// postTestGridRefine builds the next round around a square of the current
+// test grid: finer steps (or a shifted range at an edge), placed right of the
+// last board, or on a new row behind it when the row is full.
+func (s *Server) postTestGridRefine(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Section int
+		Square  int
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	if s.m.Busy() {
+		fail(w, 409, errors.New("laser is busy"))
+		return
+	}
 	s.mu.Lock()
-	j.Offset = req.Origin
-	s.job = j
+	prev := s.job
 	s.mu.Unlock()
+	if prev == nil || prev.Grid == nil {
+		fail(w, 400, errors.New("no test grid to refine: burn a first round"))
+		return
+	}
+	spec, err := prev.Grid.Refine(req.Section, req.Square)
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
+	g := gcode.BuildTestGrid([]gcode.SectionSpec{spec}, prev.Grid.Round+1)
+	bw, bh := s.bed()
+	o := gcode.Point{X: prev.Offset.X + prev.Grid.Width + gcode.BoardGap, Y: prev.Offset.Y}
+	if o.X+g.Width > bw {
+		o = gcode.Point{X: prev.Grid.RowX, Y: prev.Offset.Y + max(prev.Grid.Height, g.Height) + gcode.BoardGap}
+	}
+	if o.X+g.Width > bw || o.Y+g.Height > bh {
+		fail(w, 400, fmt.Errorf("no room left on the bed for another %.0f × %.0f mm grid: move the first board or clear the bed", g.Width, g.Height))
+		return
+	}
+	g.RowX = prev.Grid.RowX
+	j, err := s.loadGrid(g, o, false)
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
 	writeJSON(w, j)
 }
 
