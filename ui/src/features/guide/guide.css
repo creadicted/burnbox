@@ -69,3 +69,10 @@
   .ab { grid-template-columns: 1fr; }
   .gd { padding: 16px; }
 }
+
+.cform { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--raised); }
+.crow, .caxis { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.crow > b, .caxis > b { width: 84px; font-weight: 500; font-size: 13px; }
+.caxis select { width: 120px; }
+.crow .bb-numfield, .caxis .bb-numfield { width: 132px; }
+.cell.base { outline: 2px solid var(--muted); outline-offset: 1px; }

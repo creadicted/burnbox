@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { api, type ConfigResponse, type GridSection, type Job, type MachineState, type TestGrid } from '../../lib/api'
-import { Button, Segmented, Sheet } from '../../components'
+import { api, type AxisSpec, type ConfigResponse, type CustomSpec, type GridSection, type Job, type MachineState, type SpeedUnit, type TestGrid } from '../../lib/api'
+import { Button, Segmented, Select, Sheet } from '../../components'
 import { fmtSpeed } from '../../lib/format'
+import { prefsOf, speedFromUnit, speedInput, speedToUnit } from '../../lib/prefs'
+import { CommitField } from '../workspace/CommitField'
 import { FIX, NEVER, SET, energy, level, woodBurn } from './data'
 import { EnergySvg, IntervalSvg, OverscanSvg } from './Illustrations'
 import './guide.css'
@@ -163,20 +165,72 @@ function Start({ cfg, busy, onCfg, onNotify }: Shared) {
   )
 }
 
+type GridMode = TestGrid['mode'] | 'custom'
+
+const niceStep = (v: number, share: number) => Math.max(10, Math.round((v * share) / 10) * 10)
+const clampInt = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)))
+
+/** A custom test around the material's own values: one setting across and another down, the base block in the middle. */
+function defaultCustom(cfg: ConfigResponse, mode: 'engrave' | 'cut'): CustomSpec {
+  const op = mode === 'cut' ? cfg.preset.cut : cfg.preset.score
+  const power = Math.min(100, Math.max(1, op.power)), speed = Math.min(18000, Math.max(30, op.speed)), passes = Math.min(20, Math.max(1, op.passes))
+  if (mode === 'cut') {
+    return { mode, power, speed, passes, cols: { param: 'speed', step: niceStep(speed, 0.25), below: 2, above: 2 }, rows: { param: 'passes', step: 1, below: Math.min(1, passes - 1), above: 1 } }
+  }
+  const pstep = Math.max(1, Math.min(10, Math.floor((power - 1) / 2), Math.floor((100 - power) / 2)))
+  return { mode, power, speed, passes, cols: { param: 'power', step: pstep, below: 2, above: 2 }, rows: { param: 'speed', step: niceStep(speed, 0.25), below: 1, above: 1 } }
+}
+
+/** What a square's value of the setting that changes is called in the grid headers. */
+const axisText = (axis: GridSection['colAxis'], c: { power: number; speed: number; passes: number }) =>
+  axis === 'passes' ? `${c.passes}×` : axis === 'speed' ? fmtSpeed(c.speed) : String(Math.round(c.power * 10) / 10)
+
+const AXIS_NAME = { power: 'Power %', speed: 'speed mm/s', passes: 'passes', '': '' } as const
+
+/** One axis of a custom test: which setting changes, by how much, and how many squares go below and above the base block. */
+function AxisRow({ label, axis, unit, onChange }: { label: string; axis: AxisSpec; unit: SpeedUnit; onChange: (a: AxisSpec) => void }) {
+  const speed = axis.param === 'speed'
+  const stepUnit = axis.param === 'power' ? '%' : speed ? unit : '×'
+  return (
+    <div className="caxis">
+      <b>{label}</b>
+      <Select aria-label={`${label}: setting that changes`} value={axis.param} onChange={(e) => onChange({ ...axis, param: e.target.value as AxisSpec['param'], step: e.target.value === 'passes' ? 1 : e.target.value === 'power' ? 10 : axis.step })}>
+        <option value="">Nothing</option>
+        <option value="power">Power</option>
+        <option value="speed">Speed</option>
+        <option value="passes">Passes</option>
+      </Select>
+      {axis.param && (
+        <>
+          <CommitField label="±" aria-label={`${label}: step`} unit={stepUnit} min={0} digits={axis.param === 'passes' ? 0 : speed ? 2 : 1}
+            value={speed ? speedToUnit(axis.step, unit) : axis.step} onCommit={(v) => onChange({ ...axis, step: speed ? speedFromUnit(v, unit) : axis.param === 'passes' ? Math.max(1, Math.round(v)) : v })} />
+          <CommitField label="−" aria-label={`${label}: squares below the base block`} digits={0} min={0} max={8} value={axis.below} onCommit={(v) => onChange({ ...axis, below: clampInt(v, 0, 8) })} />
+          <CommitField label="+" aria-label={`${label}: squares above the base block`} digits={0} min={0} max={8} value={axis.above} onCommit={(v) => onChange({ ...axis, above: clampInt(v, 0, 8) })} />
+        </>
+      )}
+    </div>
+  )
+}
+
 /**
- * The test grid tab explains the test and starts it: round 1 is a small board around the material's values.
+ * The test grid tab explains the test and starts it. Round 1 is a small board around the material's values, or a
+ * custom one: a base block (say 50 % and 2 passes at a sensible speed) with settings that step up and down beside it.
  * Picking the best square and refining happen on the bed, in the inspector of the workspace.
  */
 function Grid({ cfg, job, onJob, onNotify, onClose }: Shared) {
-  const [mode, setMode] = useState<TestGrid['mode']>('engrave')
+  const unit = prefsOf(cfg.config).speedUnit
+  const [mode, setMode] = useState<GridMode>('engrave')
+  const [custom, setCustom] = useState<CustomSpec>(() => defaultCustom(cfg, 'cut'))
   const [spec, setSpec] = useState<TestGrid | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const customKey = JSON.stringify(custom)
   useEffect(() => {
     let live = true
-    api.testGridSpec(mode).then((s) => live && setSpec(s)).catch((x) => live && setErr(x.message))
+    const req = mode === 'custom' ? api.customTestGrid(JSON.parse(customKey)) : api.testGridSpec(mode)
+    req.then((s) => { if (live) { setSpec(s); setErr('') } }).catch((x) => { if (live) { setSpec(null); setErr(x.message) } })
     return () => { live = false }
-  }, [mode])
+  }, [mode, customKey])
 
   // The first board goes in the front left corner, where a scrap is easy to reach. With boards already on the bed it
   // goes after them instead, so nothing is burned over.
@@ -184,21 +238,26 @@ function Grid({ cfg, job, onJob, onNotify, onClose }: Shared) {
   const burn = async () => {
     setErr(''); setBusy(true)
     try {
-      onJob(await api.testGrid(mode, { x: 10, y: 10 }, after))
+      onJob(await api.testGrid(mode === 'custom' ? custom.mode : mode, { x: 10, y: 10 }, after, mode === 'custom' ? custom : undefined))
       onNotify('Test grid placed. Frame it, then hold Start.')
       onClose()
     } catch (x) { setErr((x as Error).message); setBusy(false) }
   }
+  const edit = (p: Partial<CustomSpec>) => setCustom((c) => ({ ...c, ...p }))
 
   const size = spec ? `${Math.round(spec.width)} × ${Math.round(spec.height)} mm` : 'a small board'
   const S: [string, string][] = [
-    ['Burn the first round', `${size} around your ${cfg.preset.name} values. Put a scrap in the front left corner, focused as usual`],
+    ['Burn the first round', `${size} ${mode === 'custom' ? 'around the block you set' : `around your ${cfg.preset.name} values`}. Put a scrap in the front left corner, focused as usual`],
     ['Frame it, then Start', 'The board is loaded as a normal job'],
     ['Click the best square on the bed', 'The darkest even one for engraving, the first clean cut-out for cutting'],
     ['Refine or save', 'Refine burns a finer board next to this one, centred on your square. Save puts its values in your material'],
   ]
 
   const rowsOf = (s: GridSection) => Array.from({ length: s.rows }, (_, i) => s.rows - 1 - i) // front row at the bottom, as on the bed
+  const sec0 = spec?.sections[0]
+  const hint = mode !== 'custom'
+    ? `${mode === 'cut' ? 'Passes across, ' : 'Power % across, '}speed mm/s down (slowest at the top). This is round 1; later rounds zoom in on the square you pick.`
+    : sec0 ? [sec0.colAxis && `${AXIS_NAME[sec0.colAxis]} across`, sec0.rowAxis && `${AXIS_NAME[sec0.rowAxis]} up the rows`].filter(Boolean).join(', ') + '. Everything else stays at the base block.' : ''
 
   return (
     <div className="tg">
@@ -207,33 +266,52 @@ function Grid({ cfg, job, onJob, onNotify, onClose }: Shared) {
       </div>
       <div className="gridw">
         <div className="top">
-          <div style={{ width: 300 }}>
-            <Segmented aria-label="Grid type" value={mode} onChange={(m) => { setMode(m); setSpec(null) }} options={[{ value: 'engrave', label: 'Engrave grid' }, { value: 'cut', label: 'Cut grid' }, { value: 'both', label: 'Both' }]} />
+          <div style={{ width: 380 }}>
+            <Segmented aria-label="Grid type" value={mode} onChange={(m) => { setMode(m); setSpec(null) }} options={[{ value: 'engrave', label: 'Engrave grid' }, { value: 'cut', label: 'Cut grid' }, { value: 'both', label: 'Both' }, { value: 'custom', label: 'Custom' }]} />
           </div>
           <span className="grow" />
           <Button disabled={!spec || busy} onClick={burn}>{after ? 'Burn a new test grid' : 'Burn test grid'}</Button>
         </div>
-        <div className="muted small">{mode === 'cut' ? 'Passes across, ' : 'Power % across, '}speed mm/s down (slowest at the top). This is round 1; later rounds zoom in on the square you pick.</div>
+        {mode === 'custom' && (
+          <div className="cform">
+            <div className="crow">
+              <b>Test</b>
+              <Segmented aria-label="Custom test type" value={custom.mode} onChange={(m) => setCustom(defaultCustom(cfg, m))} options={[{ value: 'cut', label: 'Cut' }, { value: 'engrave', label: 'Engrave' }]} />
+              <span className="muted small">Starts from the material's {custom.mode === 'cut' ? 'cut' : 'engrave lines'} values.</span>
+            </div>
+            <div className="crow">
+              <b>Base block</b>
+              <CommitField label="P" aria-label="Base power" unit="%" min={1} max={100} digits={1} value={custom.power} onCommit={(v) => edit({ power: v })} />
+              <CommitField label="S" aria-label="Base speed" unit={unit} {...speedInput(unit)} digits={2} value={speedToUnit(custom.speed, unit)} onCommit={(v) => edit({ speed: speedFromUnit(v, unit) })} />
+              <CommitField label="×" aria-label="Base passes" min={1} max={20} digits={0} value={custom.passes} onCommit={(v) => edit({ passes: clampInt(v, 1, 20) })} />
+            </div>
+            <AxisRow label="Across" axis={custom.cols} unit={unit} onChange={(cols) => edit({ cols })} />
+            <AxisRow label="Down" axis={custom.rows} unit={unit} onChange={(rows) => edit({ rows })} />
+            <p className="muted small" style={{ margin: 0 }}>Each setting that changes steps up and down from the base block in the middle: − is how many squares go below it, + how many above. Everything else stays at the base block.</p>
+          </div>
+        )}
+        <div className="muted small">{hint}</div>
         <div className="tgsecs">
         {spec?.sections.map((sec) => (
           <div key={sec.mode} className="tgsec">
             <div className="small"><b>{sec.mode === 'engrave' ? 'Engrave' : 'Cut'} test grid</b></div>
             <div className="tgrid" style={{ gridTemplateColumns: `28px repeat(${sec.cols}, minmax(0, 28px))` }}>
               <span />
-              {sec.cells.slice(0, sec.cols).map((c, i) => <span key={i} className="h">{sec.colAxis === 'passes' ? `${c.passes}×` : c.power}</span>)}
+              {sec.cells.slice(0, sec.cols).map((c, i) => <span key={i} className="h">{sec.colAxis ? axisText(sec.colAxis, c) : ''}</span>)}
               {rowsOf(sec).map((r) => [
-                <span key={`h${r}`} className="h r">{fmtSpeed(sec.cells[r * sec.cols].speed)}</span>,
+                <span key={`h${r}`} className="h r">{sec.rowAxis ? axisText(sec.rowAxis, sec.cells[r * sec.cols]) : ''}</span>,
                 ...Array.from({ length: sec.cols }, (_, c) => {
                   const cell = sec.cells[r * sec.cols + c]
                   const e = energy(cell.power, cell.speed, cell.passes)
-                  return <span key={c} className={`cell ${sec.mode === 'cut' && e >= 5 ? 'hole' : ''}`} style={{ background: woodBurn(e) }} />
+                  const base = sec.custom && cell.power === sec.custom.power && cell.speed === sec.custom.speed && cell.passes === sec.custom.passes
+                  return <span key={c} className={`cell ${sec.mode === 'cut' && e >= 5 ? 'hole' : ''} ${base ? 'base' : ''}`} title={`${cell.power} % · ${fmtSpeed(cell.speed)} mm/s · ${cell.passes}×`} style={{ background: woodBurn(e) }} />
                 }),
               ])}
             </div>
           </div>
         ))}
         </div>
-        <p className="muted small" style={{ margin: 0 }}>Square colours are a rough preview for plywood. Compare with the real burn.</p>
+        <p className="muted small" style={{ margin: 0 }}>Square colours are a rough preview for plywood. Compare with the real burn.{mode === 'custom' ? ' The outlined square is the base block.' : ''}</p>
         {err && <p className="error small">{err}</p>}
       </div>
     </div>

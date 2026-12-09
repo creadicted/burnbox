@@ -231,7 +231,8 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   })
   const startOverGrid = () => act(async () => {
     if (!job?.grid) return
-    const j = await api.testGrid(job.grid.mode, { x: 10, y: 10 }, true)
+    const sec = job.grid.sections[0] // a custom test starts again from what it was first built from
+    const j = await api.testGrid(job.grid.mode, { x: 10, y: 10 }, true, sec?.customStart ?? sec?.custom)
     setJob(j); setGridPick(null); afterLoad(null)
     notify('A new test grid placed after the last board. Frame it, then hold Start.')
   })
