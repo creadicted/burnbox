@@ -1,6 +1,7 @@
 package gcode
 
 import (
+	"math"
 	"strings"
 	"testing"
 )
@@ -152,7 +153,7 @@ func TestTestGrid(t *testing.T) {
 			}
 		}
 		w, h := g.Size()
-		if w > 120 || h > 60 {
+		if w > 95 || h > 45 {
 			t.Fatalf("%s: board %v x %v mm is not small", mode, w, h)
 		}
 		if len(g.Labels) == 0 {
@@ -238,5 +239,39 @@ func TestRefineTestGrid(t *testing.T) {
 	}
 	if _, err := g.Refine(0, 99); err == nil {
 		t.Fatal("expected an error for a missing square")
+	}
+}
+
+// The preview marks squares as burned by the share of lines streamed, so the marks must sit exactly on
+// the end of each square in the program, in burn order, with the labels between engrave and cut squares.
+func TestTestGridMarks(t *testing.T) {
+	g, _ := NewTestGrid("both", gridPreset())
+	lines, marks, labels := g.GenerateMarked(gridPreset())
+	if len(marks) != 50 {
+		t.Fatalf("%d marks", len(marks))
+	}
+	n := float64(len(lines))
+	at := func(f float64) int { return int(math.Round(f * n)) }
+	prev := 0
+	for i, m := range marks {
+		end := at(m)
+		if math.Abs(float64(end)-m*n) > 1e-6 || end <= prev {
+			t.Fatalf("mark %d = %v is not a line boundary after %d", i, m, prev)
+		}
+		if lines[end-1] != "S0" {
+			t.Fatalf("square %d does not end at its last line: %q", i, lines[end-1])
+		}
+		if end < len(lines) && i != 24 && !strings.HasPrefix(lines[end], "M4 S0") && i != 49 {
+			t.Fatalf("square %d is not followed by the next square: %q", i, lines[end])
+		}
+		prev = end
+	}
+	// Engrave squares first (the right grid of a both board), then the labels, then the cut squares.
+	if l := at(labels); !(at(marks[24]) < l && l < at(marks[25])) {
+		t.Fatalf("labels at %d, not between squares 24 (%d) and 25 (%d)", l, at(marks[24]), at(marks[25]))
+	}
+	// Engrave squares are nearly all of the program, so a uniform square index would run far ahead of it.
+	if marks[24] < 0.8 {
+		t.Fatalf("engrave squares end at %v of the lines", marks[24])
 	}
 }
