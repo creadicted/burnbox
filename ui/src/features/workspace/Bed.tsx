@@ -293,6 +293,7 @@ export function Bed(props: Props) {
   const paused = !!machine.program?.paused
 
   const burnt = plain ? 'var(--ink)' : 'var(--char)'
+  const labelInk = plain ? 'var(--ink)' : dark ? '#efe6d6' : '#3b2a17' // the burned labels of a test grid, before they are burned
   const done = (n: number, f: number) => Math.floor(Math.min(1, Math.max(0, f)) * n + 1e-9)
   const layers = job?.design?.layers ?? []
   const raster = job?.design?.raster
@@ -374,7 +375,8 @@ export function Bed(props: Props) {
                   )
                 })}
                 {job!.grid?.labels?.map((pa, i) => (
-                  <path key={'l' + i} d={d(pa)} className="vec engrave" fill="none" style={{ stroke: burn && burn.cut >= (job!.grid?.labelsDone ?? 0) && burn.cut > 0 ? burnt : undefined, strokeWidth: 0.25, opacity: 0.7 }} />
+                  <path key={'l' + i} d={d(pa)} className="vec" fill="none"
+                    style={{ stroke: burn && burn.cut >= (job!.grid?.labelsDone ?? 0) && burn.cut > 0 ? burnt : labelInk, strokeWidth: 1.2, opacity: 0.9 }} />
                 ))}
                 {pickedCell != null && job!.grid && (() => {
                   const g = job!.grid, q = gridSquares(g)[pickedCell]

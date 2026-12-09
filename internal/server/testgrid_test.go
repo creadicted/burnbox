@@ -82,3 +82,43 @@ func TestNewSessionGoesAfterTheLastBoard(t *testing.T) {
 		t.Fatalf("new session at %+v, after %+v", j.Offset, first.Offset)
 	}
 }
+
+func TestCustomTestGridCanBeLoadedPreviewedAndRefined(t *testing.T) {
+	h := gridServer(t, 300, 200)
+	spec := gcode.CustomSpec{Mode: "cut", Power: 50, Speed: 600, Passes: 2,
+		Cols: gcode.AxisSpec{Param: "power", Step: 10, Below: 2, Above: 2},
+		Rows: gcode.AxisSpec{Param: "passes", Step: 1, Below: 1, Above: 1}}
+
+	if code, _ := postJSON(t, h, "/api/testgrid/custom", spec); code != 200 {
+		t.Fatalf("preview: %d", code)
+	}
+	bad := spec
+	bad.Cols.Above = 20
+	if code, _ := postJSON(t, h, "/api/testgrid/custom", bad); code != 400 {
+		t.Fatalf("a grid with too many squares should be refused, got %d", code)
+	}
+
+	code, j := postJSON(t, h, "/api/testgrid", map[string]any{"custom": spec, "origin": map[string]float64{"x": 10, "y": 10}})
+	if code != 200 || j.Grid == nil || j.Grid.Sections[0].Cols != 5 || j.Grid.Sections[0].Rows != 3 {
+		t.Fatalf("custom grid: %d %+v", code, j.Grid)
+	}
+	code, j = postJSON(t, h, "/api/testgrid/refine", map[string]int{"section": 0, "square": 7})
+	if code != 200 || j.Grid.Round != 2 || j.Grid.Sections[0].Custom == nil {
+		t.Fatalf("refine of a custom grid: %d", code)
+	}
+}
+
+func TestLabelSettingsAreKeptThroughTheRounds(t *testing.T) {
+	h := gridServer(t, 300, 200)
+	code, j := postJSON(t, h, "/api/testgrid", map[string]any{"mode": "engrave", "origin": map[string]float64{"x": 10, "y": 10}, "label": map[string]float64{"power": 55, "speed": 1800}})
+	if code != 200 || j.Grid.LabelPower != 55 || j.Grid.LabelSpeed != 1800 {
+		t.Fatalf("labels: %d %+v", code, j.Grid)
+	}
+	_, j = postJSON(t, h, "/api/testgrid/refine", map[string]int{"section": 0, "square": 12})
+	if j.Grid.LabelPower != 55 || j.Grid.LabelSpeed != 1800 {
+		t.Fatalf("round 2 labels: %v %v", j.Grid.LabelPower, j.Grid.LabelSpeed)
+	}
+	if code, _ = postJSON(t, h, "/api/testgrid", map[string]any{"mode": "engrave", "label": map[string]float64{"power": 500, "speed": 1800}}); code != 400 {
+		t.Fatalf("label power over 100 should be refused, got %d", code)
+	}
+}

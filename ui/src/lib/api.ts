@@ -123,11 +123,17 @@ export type Design = { name: string; layers: Layer[]; raster?: Raster }
 
 export type GridCell = { power: number; speed: number; passes: number }
 /** One grid of squares: cells[row * cols + col], row 0 at the front (fastest), column 0 the lowest power (engrave) or fewest passes (cut). */
-export type GridSection = { mode: 'engrave' | 'cut'; colAxis: 'power' | 'passes'; cols: number; rows: number; x: number; y: number; powerStep: number; speedRatio: number; cells: GridCell[] }
+/** What changes along a column or row of a custom test: `param` stepping `below` squares down and `above` up from the base block. */
+export type AxisSpec = { param: '' | 'power' | 'speed' | 'passes'; step: number; below: number; above: number }
+/** A hand-made test: the base block (speed in mm/min) and what changes across (left to right) and down (front to back). */
+export type CustomSpec = { mode: 'engrave' | 'cut'; power: number; speed: number; passes: number; cols: AxisSpec; rows: AxisSpec }
+export type GridSection = { mode: 'engrave' | 'cut'; colAxis: AxisSpec['param']; rowAxis: AxisSpec['param']; custom?: CustomSpec; customStart?: CustomSpec; cols: number; rows: number; x: number; y: number; powerStep: number; speedRatio: number; cells: GridCell[] }
 /** Test grid board of one or two sections (`round`: 1 is the first board of a session, each next one zooms in on a square of the last); squares are `cell` mm with `gap` mm between, `width` x `height` mm with labels. */
 export type TestGrid = { mode: 'engrave' | 'cut' | 'both'; round: number; rowX: number; cell: number; gap: number; width: number; height: number; sections: GridSection[]; labels?: Point[][]
   /** How far through the program each square (in burn order) and the labels are finished, 0 to 1 of its lines. */
-  progress?: number[]; labelsDone?: number }
+  progress?: number[]; labelsDone?: number
+  /** How the labels are burned: % and mm/min (0: the defaults, 40 % and 3000 mm/min). */
+  labelPower?: number; labelSpeed?: number }
 
 export type Job = {
   name: string
@@ -174,7 +180,9 @@ export const api = {
   setOffset: (p: Point) => call<Job>('POST', '/api/job/offset', p),
   testGridSpec: (mode: TestGrid['mode']) => call<TestGrid>('GET', `/api/testgrid?mode=${mode}`),
   /** Round 1 of a test session. With `next` it goes after the boards already on the bed instead of at `origin`. */
-  testGrid: (mode: TestGrid['mode'], origin: Point, next = false) => call<Job>('POST', '/api/testgrid', { mode, origin, next }),
+  testGrid: (mode: TestGrid['mode'], origin: Point, next = false, custom?: CustomSpec, label?: { power: number; speed: number }) => call<Job>('POST', '/api/testgrid', { mode, origin, next, custom, label }),
+  /** A hand-made test laid out but not loaded, to preview it. */
+  customTestGrid: (spec: CustomSpec) => call<TestGrid>('POST', '/api/testgrid/custom', spec),
   /** The next round of a test session, zoomed in on a square of the current test grid and placed beside it. */
   refineTestGrid: (section: number, square: number) => call<Job>('POST', '/api/testgrid/refine', { section, square }),
   presets: () => call<{ presets: Preset[]; active: string }>('GET', '/api/presets'),

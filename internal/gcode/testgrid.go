@@ -21,9 +21,9 @@ const (
 	numHeight    = 2.0  // mm, numbers
 	titleHeight  = 2.5  // mm, titles and axis names
 
-	// Labels are burned lightly, whatever the grid squares use.
-	labelPower = 40.0
-	labelSpeed = 3000.0
+	// Labels are burned lightly, whatever the grid squares use, unless the grid says otherwise.
+	DefaultLabelPower = 40.0   // %
+	DefaultLabelSpeed = 3000.0 // mm/min
 
 	// Limits of the values a grid walks through.
 	minPower, maxPower = 5.0, 100.0
@@ -51,7 +51,8 @@ type GridCellSpec struct {
 // the board.
 type GridSection struct {
 	Mode       string         `json:"mode"`    // engrave or cut
-	ColAxis    string         `json:"colAxis"` // what changes across: power (engrave) or passes (cut)
+	ColAxis    string         `json:"colAxis"` // what changes across: power, speed or passes ("" when nothing does)
+	RowAxis    string         `json:"rowAxis"` // what changes up the rows: speed for the standard grids ("" when nothing does)
 	Cols       int            `json:"cols"`
 	Rows       int            `json:"rows"`
 	X          float64        `json:"x"`
@@ -59,6 +60,10 @@ type GridSection struct {
 	PowerStep  float64        `json:"powerStep"`  // % between columns (engrave)
 	SpeedRatio float64        `json:"speedRatio"` // factor between rows
 	Cells      []GridCellSpec `json:"cells"`
+	// Custom is what a user-defined grid was built from, so a refined round can be built from it.
+	Custom *CustomSpec `json:"custom,omitempty"`
+	// CustomStart is what round 1 of that custom test was built from, so Start over can begin it again.
+	CustomStart *CustomSpec `json:"customStart,omitempty"`
 }
 
 // TestGrid is a board of one or two grids of test squares with burned labels.
@@ -74,6 +79,9 @@ type TestGrid struct {
 	RowX     float64       `json:"rowX"` // bed X where a row of boards starts, to wrap back to
 	Sections []GridSection `json:"sections"`
 	Labels   [][]Point     `json:"labels"` // stroke polylines of the titles, axis names and numbers
+	// LabelPower (%) and LabelSpeed (mm/min) burn the labels; 0 means the defaults.
+	LabelPower float64 `json:"labelPower"`
+	LabelSpeed float64 `json:"labelSpeed"`
 	// Progress[i] is how far through the program square i (in burn order) is finished, LabelsDone the labels: 0 to 1 of its lines.
 	Progress   []float64 `json:"progress,omitempty"`
 	LabelsDone float64   `json:"labelsDone,omitempty"`
@@ -130,20 +138,63 @@ func BuildTestGrid(specs []SectionSpec, round int) TestGrid {
 	if len(specs) > 1 {
 		g.Mode = "both"
 	}
-	side := gridSteps*g.Cell + (gridSteps-1)*g.Gap
-	x := 0.0
 	for _, sp := range specs {
-		g.Sections = append(g.Sections, buildSection(sp, x+gridLeft))
-		x += gridLeft + side + gridSections
+		g.Sections = append(g.Sections, buildSection(sp, 0))
 	}
-	g.Width = x - gridSections
-	g.Height = side + gridTop
-	g.Labels = g.labelStrokes()
+	g.place()
 	return g
 }
 
+// secW and secH are the size of the squares of a section in mm.
+func (g TestGrid) secW(s GridSection) float64 {
+	return float64(s.Cols)*g.Cell + float64(s.Cols-1)*g.Gap
+}
+func (g TestGrid) secH(s GridSection) float64 {
+	return float64(s.Rows)*g.Cell + float64(s.Rows-1)*g.Gap
+}
+
+func (g TestGrid) title(s GridSection) string {
+	return strings.ToUpper(s.Mode) + " " + strconv.Itoa(max(g.Round, 1))
+}
+
+// place puts the grids side by side, sizes the board to hold them with their labels, and lays out the labels.
+func (g *TestGrid) place() {
+	x, h := 0.0, 0.0
+	for i := range g.Sections {
+		s := &g.Sections[i]
+		s.X = x + gridLeft
+		w := math.Max(g.secW(*s), TextWidth(g.title(*s), titleHeight))
+		if s.ColAxis != "" {
+			w = math.Max(w, TextWidth(axisName(s.ColAxis), titleHeight))
+		}
+		side := g.secH(*s)
+		if s.RowAxis != "" {
+			side = math.Max(side, TextWidth(axisName(s.RowAxis), titleHeight))
+		}
+		x += gridLeft + w + gridSections
+		h = math.Max(h, side)
+	}
+	g.Width = x - gridSections
+	g.Height = gridTop + h
+	g.Labels = g.labelStrokes()
+}
+
+// axisName is what is burned over a column or beside a row of a varying setting.
+func axisName(axis string) string { return strings.ToUpper(axis) }
+
+// axisLabel is the number burned for a square's value of an axis: percent, speed in mm/s or passes.
+func axisLabel(axis string, c GridCellSpec) string {
+	switch axis {
+	case "power":
+		return strconv.FormatFloat(math.Round(c.Power*10)/10, 'f', -1, 64)
+	case "passes":
+		return strconv.Itoa(c.Passes)
+	}
+	return speedLabel(c.Speed)
+}
+
 func buildSection(sp SectionSpec, x float64) GridSection {
-	s := GridSection{Mode: sp.Mode, ColAxis: "power", Cols: gridSteps, Rows: gridSteps, X: x, PowerStep: sp.PowerStep, SpeedRatio: sp.SpeedRatio}
+	s := GridSection{Mode: sp.Mode, ColAxis: "power", RowAxis: "speed", Cols: gridSteps, Rows: gridSteps, X: x, PowerStep: sp.PowerStep, SpeedRatio: sp.SpeedRatio}
 	var powers [gridSteps]float64
 	var passes [gridSteps]int
 	if sp.Mode == "cut" {
@@ -213,6 +264,18 @@ func (g TestGrid) Refine(section, i int) (SectionSpec, error) {
 		sp.SpeedRatio = math.Max(math.Sqrt(s.SpeedRatio), minSpeedRatio)
 	}
 	return sp, nil
+}
+
+// WithLabels sets how the labels are burned: power in % and speed in mm/min; 0 keeps the defaults.
+func (g TestGrid) WithLabels(power, speed float64) (TestGrid, error) {
+	if power != 0 && (power < customMinPower || power > customMaxPower) {
+		return g, fmt.Errorf("label power must be %s to %s %%", Num(customMinPower), Num(customMaxPower))
+	}
+	if speed != 0 && (speed < minSpeed || speed > maxSpeed) {
+		return g, fmt.Errorf("label speed must be %s to %s mm/min", Num(minSpeed), Num(maxSpeed))
+	}
+	g.LabelPower, g.LabelSpeed = power, speed
+	return g, nil
 }
 
 // Size is the width and height of the whole board in mm.
@@ -286,14 +349,16 @@ func (g TestGrid) squares(sec GridSection, p Preset, n *int) (out []string, ends
 		*n++
 		out = append(out, fmt.Sprintf("M4 S0 ; square %d", *n))
 		if sec.Mode == "engrave" {
-			ltr := true
-			for y := interval / 2; y < g.Cell; y += interval {
-				x0, x1 := o.X, o.X+g.Cell
-				if !ltr {
-					x0, x1 = x1, x0
+			for pass := 0; pass < max(c.Passes, 1); pass++ {
+				ltr := true
+				for y := interval / 2; y < g.Cell; y += interval {
+					x0, x1 := o.X, o.X+g.Cell
+					if !ltr {
+						x0, x1 = x1, x0
+					}
+					out = append(out, "G0 X"+Num(x0)+" Y"+Num(o.Y+y), "G1 F"+Num(c.Speed)+" S"+s, "G1 X"+Num(x1), "S0")
+					ltr = !ltr
 				}
-				out = append(out, "G0 X"+Num(x0)+" Y"+Num(o.Y+y), "G1 F"+Num(c.Speed)+" S"+s, "G1 X"+Num(x1), "S0")
-				ltr = !ltr
 			}
 			ends = append(ends, len(out))
 			continue
@@ -317,31 +382,29 @@ func speedLabel(mmPerMin float64) string {
 	return strconv.FormatFloat(math.Round(v*10)/10, 'f', -1, 64)
 }
 
-// labelStrokes lays out the titles, axis names and the power (or passes) and speed numbers.
+// labelStrokes lays out the titles, axis names and the numbers of the varying settings.
 func (g TestGrid) labelStrokes() [][]Point {
 	pitch := g.Cell + g.Gap
-	side := float64(gridSteps)*g.Cell + float64(gridSteps-1)*g.Gap
 	var strokes [][]Point
 	for _, s := range g.Sections {
-		top := s.Y + side
-		title := strings.ToUpper(s.Mode) + " " + strconv.Itoa(max(g.Round, 1))
-		axis := "POWER"
-		if s.ColAxis == "passes" {
-			axis = "PASSES"
-		}
-		strokes = append(strokes, TextStrokes(title, s.X, top+8.5, titleHeight, false)...)
-		strokes = append(strokes, TextStrokes(axis, s.X+(side-TextWidth(axis, titleHeight))/2, top+5, titleHeight, false)...)
-		strokes = append(strokes, TextStrokes("SPEED", s.X-gridLeft+titleHeight, s.Y+(side-TextWidth("SPEED", titleHeight))/2, titleHeight, true)...)
-		for c := 0; c < s.Cols; c++ {
-			t := strconv.Itoa(int(s.Cells[c].Power))
-			if s.ColAxis == "passes" {
-				t = strconv.Itoa(s.Cells[c].Passes)
+		w, h := g.secW(s), g.secH(s)
+		top := s.Y + h
+		strokes = append(strokes, TextStrokes(g.title(s), s.X, top+8.5, titleHeight, false)...)
+		if s.ColAxis != "" {
+			name := axisName(s.ColAxis)
+			strokes = append(strokes, TextStrokes(name, s.X+math.Max(0, (w-TextWidth(name, titleHeight))/2), top+5, titleHeight, false)...)
+			for c := 0; c < s.Cols; c++ {
+				t := axisLabel(s.ColAxis, s.Cells[c])
+				strokes = append(strokes, TextStrokes(t, s.X+float64(c)*pitch+(g.Cell-TextWidth(t, numHeight))/2, top+1.5, numHeight, false)...)
 			}
-			strokes = append(strokes, TextStrokes(t, s.X+float64(c)*pitch+(g.Cell-TextWidth(t, numHeight))/2, top+1.5, numHeight, false)...)
 		}
-		for r := 0; r < s.Rows; r++ {
-			t := speedLabel(s.Cells[r*s.Cols].Speed)
-			strokes = append(strokes, TextStrokes(t, s.X-2-TextWidth(t, numHeight), s.Y+float64(r)*pitch+(g.Cell-numHeight)/2, numHeight, false)...)
+		if s.RowAxis != "" {
+			name := axisName(s.RowAxis)
+			strokes = append(strokes, TextStrokes(name, s.X-gridLeft+titleHeight, s.Y+math.Max(0, (h-TextWidth(name, titleHeight))/2), titleHeight, true)...)
+			for r := 0; r < s.Rows; r++ {
+				t := axisLabel(s.RowAxis, s.Cells[r*s.Cols])
+				strokes = append(strokes, TextStrokes(t, s.X-2-TextWidth(t, numHeight), s.Y+float64(r)*pitch+(g.Cell-numHeight)/2, numHeight, false)...)
+			}
 		}
 	}
 	return strokes
@@ -349,10 +412,17 @@ func (g TestGrid) labelStrokes() [][]Point {
 
 // labels burns the label strokes.
 func (g TestGrid) labels(p Preset) []string {
-	s := Num(math.Round(labelPower / 100 * p.MaxS))
+	power, speed := g.LabelPower, g.LabelSpeed
+	if power <= 0 {
+		power = DefaultLabelPower
+	}
+	if speed <= 0 {
+		speed = DefaultLabelSpeed
+	}
+	s := Num(math.Round(power / 100 * p.MaxS))
 	out := []string{"M4 S0 ; labels"}
 	for _, st := range g.labelStrokes() {
-		out = append(out, "G0 X"+Num(st[0].X)+" Y"+Num(st[0].Y), "G1 F"+Num(labelSpeed)+" S"+s)
+		out = append(out, "G0 X"+Num(st[0].X)+" Y"+Num(st[0].Y), "G1 F"+Num(speed)+" S"+s)
 		for _, q := range st[1:] {
 			out = append(out, "G1 X"+Num(q.X)+" Y"+Num(q.Y))
 		}

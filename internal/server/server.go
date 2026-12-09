@@ -227,6 +227,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/testgrid", s.getTestGrid)
 	mux.HandleFunc("POST /api/testgrid", s.postTestGrid)
 	mux.HandleFunc("POST /api/testgrid/refine", s.postTestGridRefine)
+	mux.HandleFunc("POST /api/testgrid/custom", s.postTestGridCustom)
 	mux.HandleFunc("GET /api/presets", s.getPresets)
 	mux.HandleFunc("POST /api/presets", s.postPreset)
 	mux.HandleFunc("DELETE /api/presets", s.deletePreset)
@@ -541,6 +542,21 @@ func (s *Server) getTestGrid(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, g)
 }
 
+// postTestGridCustom previews a hand-made test without loading it.
+func (s *Server) postTestGridCustom(w http.ResponseWriter, r *http.Request) {
+	var sp gcode.CustomSpec
+	if err := json.NewDecoder(r.Body).Decode(&sp); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	g, err := gcode.NewCustomGrid(sp)
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
+	writeJSON(w, g)
+}
+
 // loadGrid makes a test grid the job with its lower-left corner at origin
 // (bed coordinates), so Frame, Start and Stop work as for any job.
 func (s *Server) loadGrid(g gcode.TestGrid, origin gcode.Point, first bool) (*Job, error) {
@@ -588,6 +604,8 @@ func (s *Server) nextGridOrigin(prev *Job, w, h float64) (gcode.Point, error) {
 func (s *Server) postTestGrid(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Mode   string
+		Custom *gcode.CustomSpec               // a hand-made test instead of Mode
+		Label  *struct{ Power, Speed float64 } // how the labels are burned (% and mm/min); nil or 0 for the defaults
 		Origin gcode.Point
 		Next   bool // place it after the current test grid instead of at Origin, so earlier boards are not burned over
 	}
@@ -599,10 +617,22 @@ func (s *Server) postTestGrid(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, errors.New("laser is busy"))
 		return
 	}
-	g, err := gcode.NewTestGrid(req.Mode, s.preset())
+	var g gcode.TestGrid
+	var err error
+	if req.Custom != nil {
+		g, err = gcode.NewCustomGrid(*req.Custom)
+	} else {
+		g, err = gcode.NewTestGrid(req.Mode, s.preset())
+	}
 	if err != nil {
 		fail(w, 400, err)
 		return
+	}
+	if req.Label != nil {
+		if g, err = g.WithLabels(req.Label.Power, req.Label.Speed); err != nil {
+			fail(w, 400, err)
+			return
+		}
 	}
 	origin, first := req.Origin, true
 	s.mu.Lock()
@@ -648,12 +678,11 @@ func (s *Server) postTestGridRefine(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, errors.New("no test grid to refine: burn a first round"))
 		return
 	}
-	spec, err := prev.Grid.Refine(req.Section, req.Square)
+	g, err := prev.Grid.Next(req.Section, req.Square)
 	if err != nil {
 		fail(w, 400, err)
 		return
 	}
-	g := gcode.BuildTestGrid([]gcode.SectionSpec{spec}, prev.Grid.Round+1)
 	o, err := s.nextGridOrigin(prev, g.Width, g.Height)
 	if err != nil {
 		fail(w, 400, err)

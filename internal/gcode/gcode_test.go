@@ -275,3 +275,37 @@ func TestTestGridMarks(t *testing.T) {
 		t.Fatalf("engrave squares end at %v of the lines", marks[24])
 	}
 }
+
+func TestTestGridLabelSettings(t *testing.T) {
+	p := gridPreset()
+	g, _ := NewTestGrid("engrave", p)
+	has := func(lines []string, want string) bool {
+		for _, l := range lines {
+			if l == want {
+				return true
+			}
+		}
+		return false
+	}
+	if l := g.Generate(p); !has(l, "G1 F3000 S400") {
+		t.Fatal("labels should burn at 40 % and 3000 mm/min by default")
+	}
+	g2, err := g.WithLabels(60, 2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := g2.Generate(p)
+	if !has(l, "G1 F2000 S600") || has(l, "G1 F3000 S400") {
+		t.Fatal("labels should burn at the set power and speed")
+	}
+	for _, bad := range [][2]float64{{150, 2000}, {-5, 2000}, {50, 5}, {50, 99999}} {
+		if _, err := g.WithLabels(bad[0], bad[1]); err == nil {
+			t.Fatalf("label settings %v should be refused", bad)
+		}
+	}
+	// The next round is labelled like the one before.
+	n, _ := g2.Next(0, 12)
+	if n.LabelPower != 60 || n.LabelSpeed != 2000 {
+		t.Fatalf("next round labels: %v %v", n.LabelPower, n.LabelSpeed)
+	}
+}
