@@ -21,9 +21,9 @@ const (
 	numHeight    = 2.0  // mm, numbers
 	titleHeight  = 2.5  // mm, titles and axis names
 
-	// Labels are burned lightly, whatever the grid squares use.
-	labelPower = 40.0
-	labelSpeed = 3000.0
+	// Labels are burned lightly, whatever the grid squares use, unless the grid says otherwise.
+	DefaultLabelPower = 40.0   // %
+	DefaultLabelSpeed = 3000.0 // mm/min
 
 	// Limits of the values a grid walks through.
 	minPower, maxPower = 5.0, 100.0
@@ -79,6 +79,9 @@ type TestGrid struct {
 	RowX     float64       `json:"rowX"` // bed X where a row of boards starts, to wrap back to
 	Sections []GridSection `json:"sections"`
 	Labels   [][]Point     `json:"labels"` // stroke polylines of the titles, axis names and numbers
+	// LabelPower (%) and LabelSpeed (mm/min) burn the labels; 0 means the defaults.
+	LabelPower float64 `json:"labelPower"`
+	LabelSpeed float64 `json:"labelSpeed"`
 	// Progress[i] is how far through the program square i (in burn order) is finished, LabelsDone the labels: 0 to 1 of its lines.
 	Progress   []float64 `json:"progress,omitempty"`
 	LabelsDone float64   `json:"labelsDone,omitempty"`
@@ -263,6 +266,18 @@ func (g TestGrid) Refine(section, i int) (SectionSpec, error) {
 	return sp, nil
 }
 
+// WithLabels sets how the labels are burned: power in % and speed in mm/min; 0 keeps the defaults.
+func (g TestGrid) WithLabels(power, speed float64) (TestGrid, error) {
+	if power != 0 && (power < customMinPower || power > customMaxPower) {
+		return g, fmt.Errorf("label power must be %s to %s %%", Num(customMinPower), Num(customMaxPower))
+	}
+	if speed != 0 && (speed < minSpeed || speed > maxSpeed) {
+		return g, fmt.Errorf("label speed must be %s to %s mm/min", Num(minSpeed), Num(maxSpeed))
+	}
+	g.LabelPower, g.LabelSpeed = power, speed
+	return g, nil
+}
+
 // Size is the width and height of the whole board in mm.
 func (g TestGrid) Size() (float64, float64) { return g.Width, g.Height }
 
@@ -397,10 +412,17 @@ func (g TestGrid) labelStrokes() [][]Point {
 
 // labels burns the label strokes.
 func (g TestGrid) labels(p Preset) []string {
-	s := Num(math.Round(labelPower / 100 * p.MaxS))
+	power, speed := g.LabelPower, g.LabelSpeed
+	if power <= 0 {
+		power = DefaultLabelPower
+	}
+	if speed <= 0 {
+		speed = DefaultLabelSpeed
+	}
+	s := Num(math.Round(power / 100 * p.MaxS))
 	out := []string{"M4 S0 ; labels"}
 	for _, st := range g.labelStrokes() {
-		out = append(out, "G0 X"+Num(st[0].X)+" Y"+Num(st[0].Y), "G1 F"+Num(labelSpeed)+" S"+s)
+		out = append(out, "G0 X"+Num(st[0].X)+" Y"+Num(st[0].Y), "G1 F"+Num(speed)+" S"+s)
 		for _, q := range st[1:] {
 			out = append(out, "G1 X"+Num(q.X)+" Y"+Num(q.Y))
 		}

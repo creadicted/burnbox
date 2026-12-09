@@ -181,6 +181,12 @@ func buildCustomGrid(sp CustomSpec, round int) (TestGrid, error) {
 // Next returns the next round around square i of a section. A standard grid zooms in with
 // Refine; a custom grid keeps its shape and goes around the picked square instead.
 func (g TestGrid) Next(section, i int) (TestGrid, error) {
+	n, err := g.next(section, i)
+	n.LabelPower, n.LabelSpeed = g.LabelPower, g.LabelSpeed // the next round is labelled like this one
+	return n, err
+}
+
+func (g TestGrid) next(section, i int) (TestGrid, error) {
 	if section < 0 || section >= len(g.Sections) {
 		return TestGrid{}, fmt.Errorf("no such grid")
 	}

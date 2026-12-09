@@ -131,7 +131,9 @@ export type GridSection = { mode: 'engrave' | 'cut'; colAxis: AxisSpec['param'];
 /** Test grid board of one or two sections (`round`: 1 is the first board of a session, each next one zooms in on a square of the last); squares are `cell` mm with `gap` mm between, `width` x `height` mm with labels. */
 export type TestGrid = { mode: 'engrave' | 'cut' | 'both'; round: number; rowX: number; cell: number; gap: number; width: number; height: number; sections: GridSection[]; labels?: Point[][]
   /** How far through the program each square (in burn order) and the labels are finished, 0 to 1 of its lines. */
-  progress?: number[]; labelsDone?: number }
+  progress?: number[]; labelsDone?: number
+  /** How the labels are burned: % and mm/min (0: the defaults, 40 % and 3000 mm/min). */
+  labelPower?: number; labelSpeed?: number }
 
 export type Job = {
   name: string
@@ -178,7 +180,7 @@ export const api = {
   setOffset: (p: Point) => call<Job>('POST', '/api/job/offset', p),
   testGridSpec: (mode: TestGrid['mode']) => call<TestGrid>('GET', `/api/testgrid?mode=${mode}`),
   /** Round 1 of a test session. With `next` it goes after the boards already on the bed instead of at `origin`. */
-  testGrid: (mode: TestGrid['mode'], origin: Point, next = false, custom?: CustomSpec) => call<Job>('POST', '/api/testgrid', { mode, origin, next, custom }),
+  testGrid: (mode: TestGrid['mode'], origin: Point, next = false, custom?: CustomSpec, label?: { power: number; speed: number }) => call<Job>('POST', '/api/testgrid', { mode, origin, next, custom, label }),
   /** A hand-made test laid out but not loaded, to preview it. */
   customTestGrid: (spec: CustomSpec) => call<TestGrid>('POST', '/api/testgrid/custom', spec),
   /** The next round of a test session, zoomed in on a square of the current test grid and placed beside it. */

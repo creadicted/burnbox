@@ -39,9 +39,13 @@ test('test grid: place round 1, pick a square on the bed, refine into round 2', 
   await openFresh(page)
   await page.getByRole('button', { name: 'Settings guide' }).click()
   await page.getByRole('tab', { name: /Test grid/ }).click()
+  await page.getByLabel('Label power').fill('55')
+  await page.getByLabel('Label power').press('Enter')
   await page.getByRole('button', { name: 'Burn test grid' }).click()
   // Round 1 is loaded and the guide closes: the inspector has the test grid panel.
   await expect(page.getByText('Test grid, round 1')).toBeVisible()
+  // The labels were set to 55 %: S550 of 1000.
+  expect(await (await page.request.get('/api/job/gcode')).text()).toContain('S550')
   await page.locator('svg rect.vec.engrave').nth(12).click() // the middle square
   await expect(page.getByLabel('Picked square')).toContainText('35 %')
   await page.getByRole('button', { name: 'Refine around it' }).click()

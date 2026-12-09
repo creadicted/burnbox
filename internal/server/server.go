@@ -604,7 +604,8 @@ func (s *Server) nextGridOrigin(prev *Job, w, h float64) (gcode.Point, error) {
 func (s *Server) postTestGrid(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Mode   string
-		Custom *gcode.CustomSpec // a hand-made test instead of Mode
+		Custom *gcode.CustomSpec               // a hand-made test instead of Mode
+		Label  *struct{ Power, Speed float64 } // how the labels are burned (% and mm/min); nil or 0 for the defaults
 		Origin gcode.Point
 		Next   bool // place it after the current test grid instead of at Origin, so earlier boards are not burned over
 	}
@@ -626,6 +627,12 @@ func (s *Server) postTestGrid(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, 400, err)
 		return
+	}
+	if req.Label != nil {
+		if g, err = g.WithLabels(req.Label.Power, req.Label.Speed); err != nil {
+			fail(w, 400, err)
+			return
+		}
 	}
 	origin, first := req.Origin, true
 	s.mu.Lock()

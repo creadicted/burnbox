@@ -107,3 +107,18 @@ func TestCustomTestGridCanBeLoadedPreviewedAndRefined(t *testing.T) {
 		t.Fatalf("refine of a custom grid: %d", code)
 	}
 }
+
+func TestLabelSettingsAreKeptThroughTheRounds(t *testing.T) {
+	h := gridServer(t, 300, 200)
+	code, j := postJSON(t, h, "/api/testgrid", map[string]any{"mode": "engrave", "origin": map[string]float64{"x": 10, "y": 10}, "label": map[string]float64{"power": 55, "speed": 1800}})
+	if code != 200 || j.Grid.LabelPower != 55 || j.Grid.LabelSpeed != 1800 {
+		t.Fatalf("labels: %d %+v", code, j.Grid)
+	}
+	_, j = postJSON(t, h, "/api/testgrid/refine", map[string]int{"section": 0, "square": 12})
+	if j.Grid.LabelPower != 55 || j.Grid.LabelSpeed != 1800 {
+		t.Fatalf("round 2 labels: %v %v", j.Grid.LabelPower, j.Grid.LabelSpeed)
+	}
+	if code, _ = postJSON(t, h, "/api/testgrid", map[string]any{"mode": "engrave", "label": map[string]float64{"power": 500, "speed": 1800}}); code != 400 {
+		t.Fatalf("label power over 100 should be refused, got %d", code)
+	}
+}

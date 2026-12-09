@@ -221,6 +221,8 @@ function Grid({ cfg, job, onJob, onNotify, onClose }: Shared) {
   const unit = prefsOf(cfg.config).speedUnit
   const [mode, setMode] = useState<GridMode>('engrave')
   const [custom, setCustom] = useState<CustomSpec>(() => defaultCustom(cfg, 'cut'))
+  // How the titles and numbers are burned: lightly, whatever the squares use. Continues what the boards on the bed use.
+  const [label, setLabel] = useState({ power: job?.grid?.labelPower || 40, speed: job?.grid?.labelSpeed || 3000 })
   const [spec, setSpec] = useState<TestGrid | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -238,7 +240,7 @@ function Grid({ cfg, job, onJob, onNotify, onClose }: Shared) {
   const burn = async () => {
     setErr(''); setBusy(true)
     try {
-      onJob(await api.testGrid(mode === 'custom' ? custom.mode : mode, { x: 10, y: 10 }, after, mode === 'custom' ? custom : undefined))
+      onJob(await api.testGrid(mode === 'custom' ? custom.mode : mode, { x: 10, y: 10 }, after, mode === 'custom' ? custom : undefined, label))
       onNotify('Test grid placed. Frame it, then hold Start.')
       onClose()
     } catch (x) { setErr((x as Error).message); setBusy(false) }
@@ -271,6 +273,12 @@ function Grid({ cfg, job, onJob, onNotify, onClose }: Shared) {
           </div>
           <span className="grow" />
           <Button disabled={!spec || busy} onClick={burn}>{after ? 'Burn a new test grid' : 'Burn test grid'}</Button>
+        </div>
+        <div className="crow">
+          <b>Labels</b>
+          <CommitField label="P" aria-label="Label power" unit="%" min={1} max={100} digits={1} value={label.power} onCommit={(v) => setLabel((l) => ({ ...l, power: Math.min(100, Math.max(1, v)) }))} />
+          <CommitField label="S" aria-label="Label speed" unit={unit} {...speedInput(unit)} digits={2} value={speedToUnit(label.speed, unit)} onCommit={(v) => setLabel((l) => ({ ...l, speed: Math.min(18000, Math.max(30, speedFromUnit(v, unit))) }))} />
+          <span className="muted small">The titles and numbers. Raise the power or slow down if they come out too faint.</span>
         </div>
         {mode === 'custom' && (
           <div className="cform">
