@@ -166,6 +166,7 @@ type Server struct {
 	cfg     Config
 	m       *grbl.Machine
 	cam     *camera
+	drawMu  sync.Mutex // drawing files
 
 	mu       sync.Mutex
 	job      *Job
@@ -228,6 +229,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/testgrid", s.postTestGrid)
 	mux.HandleFunc("POST /api/testgrid/refine", s.postTestGridRefine)
 	mux.HandleFunc("POST /api/testgrid/custom", s.postTestGridCustom)
+	mux.HandleFunc("GET /api/drawings", s.listDrawings)
+	mux.HandleFunc("POST /api/drawings", s.postDrawing)
+	mux.HandleFunc("GET /api/drawings/{id}", s.getDrawing)
+	mux.HandleFunc("PUT /api/drawings/{id}", s.putDrawing)
+	mux.HandleFunc("PATCH /api/drawings/{id}", s.patchDrawing)
+	mux.HandleFunc("DELETE /api/drawings/{id}", s.deleteDrawing)
 	mux.HandleFunc("GET /api/presets", s.getPresets)
 	mux.HandleFunc("POST /api/presets", s.postPreset)
 	mux.HandleFunc("DELETE /api/presets", s.deletePreset)

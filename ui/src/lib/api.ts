@@ -135,6 +135,9 @@ export type TestGrid = { mode: 'engrave' | 'cut' | 'both'; round: number; rowX: 
   /** How the labels are burned: % and mm/min (0: the defaults, 40 % and 3000 mm/min). */
   labelPower?: number; labelSpeed?: number }
 
+/** A drawing stored on the Pi: an SVG file with a name. */
+export type Drawing = { id: string; name: string; size: number; created: string; modified: string }
+
 export type Job = {
   name: string
   source: 'design' | 'gcode' | 'testgrid'
@@ -185,6 +188,16 @@ export const api = {
   customTestGrid: (spec: CustomSpec) => call<TestGrid>('POST', '/api/testgrid/custom', spec),
   /** The next round of a test session, zoomed in on a square of the current test grid and placed beside it. */
   refineTestGrid: (section: number, square: number) => call<Job>('POST', '/api/testgrid/refine', { section, square }),
+  drawings: () => call<Drawing[]>('GET', '/api/drawings'),
+  drawingUrl: (id: string, download = false) => `/api/drawings/${id}${download ? '?download=1' : ''}`,
+  drawingSvg: async (id: string) => {
+    const res = await fetch(`/api/drawings/${id}`)
+    if (!res.ok) throw new Error('Drawing not found')
+    return res.text()
+  },
+  saveDrawing: (name: string, svg: string) => call<Drawing>('POST', `/api/drawings?name=${encodeURIComponent(name)}`, svg, true),
+  renameDrawing: (id: string, name: string) => call<Drawing>('PATCH', `/api/drawings/${id}`, { name }),
+  deleteDrawing: (id: string) => call<null>('DELETE', `/api/drawings/${id}`),
   presets: () => call<{ presets: Preset[]; active: string }>('GET', '/api/presets'),
   savePreset: (p: Preset) => call<{ presets: Preset[]; active: string }>('POST', '/api/presets', p),
   deletePreset: (name: string) => call<{ presets: Preset[]; active: string }>('DELETE', `/api/presets?name=${encodeURIComponent(name)}`),

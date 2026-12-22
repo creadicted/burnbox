@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.5.0]
+
+- Drawings: SVG files stored on the Pi, next to `burnbox.json` in a `drawings` folder. The new *Drawings* button in the tool bar (key D) lists them with a thumbnail; open one on the bed (you still choose what each colour does), rename, export (download the SVG, which also opens in Inkscape) or delete it. *Save current* stores the SVG the job on the bed was made from, and *Upload SVG* adds a file without placing it. Files with scripts or external references are refused. API: `GET/POST /api/drawings`, `GET/PUT/PATCH/DELETE /api/drawings/{id}` (`?download=1` to export). Drawing and editing on the bed come next (see `tasks.md`).
+
 ## [0.4.12]
 
 - Changelog: the entries for 0.4.5 to 0.4.11 below were missing, so the automatic release refused to publish those versions (`release-check.sh` fails when `CHANGELOG.md` has no entry for `VERSION`). They are written down here, and 0.4.12 is the first release after 0.4.4; its notes cover everything since.
