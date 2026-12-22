@@ -1,0 +1,9 @@
+.drawings { max-width: 760px; margin: 0 auto; padding: 20px 24px; }
+.drawings-upload { cursor: pointer; }
+.drawings-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.drawings-list li { display: flex; align-items: center; gap: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.drawings-thumb { flex: none; width: 72px; height: 54px; padding: 4px; border: 0; border-radius: 6px; background: var(--plywood, #c9a77a); cursor: pointer; }
+.drawings-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.drawings-info { flex: 1; min-width: 0; }
+.drawings-name { font-weight: 600; }
+.drawings-actions { display: flex; gap: 4px; align-items: center; flex: none; }

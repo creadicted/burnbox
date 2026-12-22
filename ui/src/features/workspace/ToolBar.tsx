@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { cx, IconArrowBackUp, IconCamera, IconGrid4x4, IconHandStop, IconInfoCircle, IconPointer, IconRuler2, IconSquareDashed, IconTarget, IconUpload, IconWood } from '../../components'
+import { cx, IconArrowBackUp, IconCamera, IconFolderOpen, IconGrid4x4, IconHandStop, IconInfoCircle, IconPointer, IconRuler2, IconSquareDashed, IconTarget, IconUpload, IconWood } from '../../components'
 
 export type Tool = 'select' | 'pan' | 'measure' | 'zone' | 'move' | 'inspect'
 
@@ -9,6 +9,7 @@ type Props = {
   material: boolean; onMaterial: () => void
   grid: boolean; onGrid: () => void
   onOpen: () => void
+  onDrawings: () => void
   canUndo: boolean; onUndo: () => void
 }
 
@@ -32,6 +33,7 @@ export function ToolBar(p: Props) {
     ],
     [
       { id: 'open', tip: 'Open file', key: 'O', icon: <IconUpload size={20} />, run: p.onOpen },
+      { id: 'drawings', tip: 'Drawings saved on the Pi', key: 'D', icon: <IconFolderOpen size={20} />, run: p.onDrawings },
       { id: 'undo', tip: 'Undo', key: 'Ctrl+Z', icon: <IconArrowBackUp size={20} />, disabled: !p.canUndo, run: p.onUndo },
     ],
   ]
