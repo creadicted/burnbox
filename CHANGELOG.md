@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The current version is in `VERSION`.
 
+## [0.6.0]
+
+- Draw on the bed: new tools Rectangle (R), Ellipse (E) and Line (L) in the tool bar. Drag on the bed to draw; it snaps to the grid and objects like everything else, and Shift keeps a square, a circle or a 45 degree line. The *Cut / Engrave* switch above the bed sets what the next shape does (or what the selected shape does). With the Select tool, click a shape's outline to select it, drag or use the arrow keys to move it, Delete to remove it, Ctrl+Z to undo. Drawing on top of an opened SVG turns its shapes into editable ones.
+- Drawings that are edited save as SVG with red (cut) and blue (engrave) strokes; *Save current* writes over the stored copy of a drawing you opened or saved before instead of making a new one.
+- Fixed in the same change: drawing right after a finished burn would have locked the workspace.
+- Not yet: text, free-form paths, resizing and rotating shapes (see `tasks.md`).
+
 ## [0.5.0]
 
 - Drawings: SVG files stored on the Pi, next to `burnbox.json` in a `drawings` folder. The new *Drawings* button in the tool bar (key D) lists them with a thumbnail; open one on the bed (you still choose what each colour does), rename, export (download the SVG, which also opens in Inkscape) or delete it. *Save current* stores the SVG the job on the bed was made from, and *Upload SVG* adds a file without placing it. Files with scripts or external references are refused. API: `GET/POST /api/drawings`, `GET/PUT/PATCH/DELETE /api/drawings/{id}` (`?download=1` to export). Drawing and editing on the bed come next (see `tasks.md`).

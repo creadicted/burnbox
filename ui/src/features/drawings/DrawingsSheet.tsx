@@ -5,10 +5,12 @@ import './drawings.css'
 
 type Props = {
   /** The SVG the job on the bed was made from, when there is one. */
-  current: { name: string; text: string } | null
+  current: { name: string; text: string; id?: string } | null
   onClose: () => void
   /** Opens a stored drawing on the workspace. */
-  onOpen: (name: string, svg: string) => void
+  onOpen: (name: string, svg: string, id: string) => void
+  /** The current drawing was stored (created, or written over its earlier copy). */
+  onSaved: (d: Drawing) => void
   onNotify: (msg: string, error?: boolean) => void
 }
 
@@ -16,7 +18,7 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyl
 const kb = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(0)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
 
 /** The drawings stored on the Pi: open them on the bed, save the current one, rename, export and delete. */
-export function DrawingsSheet({ current, onClose, onOpen, onNotify }: Props) {
+export function DrawingsSheet({ current, onClose, onOpen, onSaved, onNotify }: Props) {
   const [list, setList] = useState<Drawing[] | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
@@ -33,13 +35,17 @@ export function DrawingsSheet({ current, onClose, onOpen, onNotify }: Props) {
     const d = await api.saveDrawing(file.name, await file.text())
     onNotify(`${d.name} added`)
   })
-  const open = (d: Drawing) => run(async () => onOpen(d.name, await api.drawingSvg(d.id)))
+  const open = (d: Drawing) => run(async () => onOpen(d.name, await api.drawingSvg(d.id), d.id))
 
   return (
     <Sheet title="Drawings" onClose={onClose} actions={
       <>
-        <Button size="sm" disabled={!current || busy} title={current ? undefined : 'Open an SVG on the bed first'}
-          onClick={() => current && run(async () => { const d = await api.saveDrawing(current.name, current.text); onNotify(`Saved as ${d.name}`) })}>
+        <Button size="sm" disabled={!current || busy} title={current ? undefined : 'Open or draw something on the bed first'}
+          onClick={() => current && run(async () => {
+            // Written over its earlier copy, unless that was deleted meanwhile.
+            const d = await (current.id ? api.updateDrawing(current.id, current.text).catch(() => api.saveDrawing(current.name, current.text)) : api.saveDrawing(current.name, current.text))
+            onSaved(d); onNotify(`Saved as ${d.name}`)
+          })}>
           <IconDeviceFloppy size={16} />Save current
         </Button>
         <label className="bb-btn bb-btn--sm drawings-upload">
