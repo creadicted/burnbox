@@ -196,6 +196,7 @@ export const api = {
     return res.text()
   },
   saveDrawing: (name: string, svg: string) => call<Drawing>('POST', `/api/drawings?name=${encodeURIComponent(name)}`, svg, true),
+  updateDrawing: (id: string, svg: string) => call<Drawing>('PUT', `/api/drawings/${id}`, svg, true),
   renameDrawing: (id: string, name: string) => call<Drawing>('PATCH', `/api/drawings/${id}`, { name }),
   deleteDrawing: (id: string) => call<null>('DELETE', `/api/drawings/${id}`),
   presets: () => call<{ presets: Preset[]; active: string }>('GET', '/api/presets'),

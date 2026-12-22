@@ -2,7 +2,7 @@ import type { ParsedSvg } from '../../lib/importers'
 import { Button, Checkbox, Field, Input, Modal, ModalActions, Segmented, Stack } from '../../components'
 
 export type Pending =
-  | { kind: 'svg'; svg: ParsedSvg; text: string; ops: Record<string, 'cut' | 'engrave' | 'skip'> }
+  | { kind: 'svg'; svg: ParsedSvg; text: string; drawingId?: string; ops: Record<string, 'cut' | 'engrave' | 'skip'> }
   | { kind: 'image'; file: File; img: HTMLImageElement; widthMM: number; invert: boolean; threshold: number; dither: boolean }
 
 const OPS = [{ value: 'cut', label: 'Cut' }, { value: 'engrave', label: 'Engrave' }, { value: 'skip', label: 'Skip' }] as const

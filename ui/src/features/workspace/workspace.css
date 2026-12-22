@@ -230,3 +230,6 @@ rect.pick { fill: none; stroke: #fff; stroke-width: 2; vector-effect: non-scalin
 .gridpanel .vals { font-size: var(--fs-label); }
 .gridpanel .acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .gridpanel .note { margin: 0; }
+
+.drawbar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 8px; align-items: center; padding: 6px 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow, 0 4px 14px #0003); }
+.vec.sketch { stroke-dasharray: 4 3; }

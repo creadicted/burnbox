@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ConfigResponse, Job, MachineState, Point, Zone } from '../../lib/api'
 import { machineToBed, prefsOf, snapDelta } from '../../lib/prefs'
+import { bbox, hit as hitDoc, pathOf as docPath, shapeFromDrag, translate, type DocObject, type ShapeKind } from '../../lib/doc'
 import { describe, gridSquares, hitTest, pathOf, type Hit } from '../../lib/inspect'
 import type { Burn } from '../../lib/progress'
 import type { Tool } from './ToolBar'
@@ -27,6 +28,13 @@ type Props = {
   locked: boolean; /** Placed and checked: the job can't be moved or scaled any more. */ frozen: boolean; tool: Tool; view: BedView; burn: Burn | null
   zone: Zone | null; onZone: (z: Zone | null) => void
   canResize: boolean
+  /** The drawing being edited (shapes in bed mm), which the bed shows and edits itself instead of the job. */
+  doc?: { objects: DocObject[]; selected: string | null; op: 'cut' | 'engrave' }
+  onSelectObj?: (id: string | null) => void
+  /** A shape was dragged out with a draw tool. */
+  onDraw?: (o: DocObject) => void
+  /** The selected shape was dropped (or nudged) by dx, dy mm. */
+  onMoveObj?: (id: string, dx: number, dy: number) => void
   /** Bump to refit the whole bed into view. */
   fitKey: number
   onZoom: (pct: number) => void
@@ -44,7 +52,7 @@ type Props = {
 }
 
 export function Bed(props: Props) {
-  const { cfg, job, preview, machine, pickedCell, onPickCell, locked, frozen, tool, view, burn, zone, onZone, canResize, fitKey, onZoom, onGoTo, cameraSrc, camFallback, onCamFallback, onMove, onResize, onFile } = props
+  const { cfg, job, preview, machine, pickedCell, onPickCell, locked, frozen, tool, view, burn, zone, onZone, canResize, doc, onSelectObj, onDraw, onMoveObj, fitKey, onZoom, onGoTo, cameraSrc, camFallback, onCamFallback, onMove, onResize, onFile } = props
   const W = cfg.bedWidth, H = cfg.bedHeight
   const prefs = prefsOf(cfg.config)
   const wrap = useRef<HTMLDivElement>(null)
@@ -59,6 +67,8 @@ export function Bed(props: Props) {
   const [zoneFrom, setZoneFrom] = useState<Point | null>(null)
   const [meas, setMeas] = useState<Point[]>([])
   const [cursor, setCursor] = useState<Point | null>(null)
+  const [sketch, setSketch] = useState<{ kind: ShapeKind; a: Point; b: Point; square: boolean } | null>(null)
+  const [objDrag, setObjDrag] = useState<{ id: string; start: Point; d: Point } | null>(null)
   const [picked, setPicked] = useState<{ hit: Hit; x: number; y: number } | null>(null)
 
   useLayoutEffect(() => {
@@ -85,6 +95,7 @@ export function Bed(props: Props) {
   useEffect(() => { if (!drag && !rs) setOff(job?.offset ?? { x: 0, y: 0 }) }, [job, drag, rs])
   useEffect(() => { if (tool !== 'measure') setMeas([]) }, [tool])
   useEffect(() => { setPicked(null) }, [tool, job])
+  useEffect(() => { if (tool !== 'select') setObjDrag(null) }, [tool])
 
   // Space held = pan with the select tool too.
   useEffect(() => {
@@ -159,12 +170,17 @@ export function Bed(props: Props) {
   const nudge = useRef<(e: KeyboardEvent) => void>(() => {})
   nudge.current = (e) => {
     const t = e.target as HTMLElement | null
-    if (locked || frozen || tool !== 'select' || !hasJob || e.altKey || e.metaKey) return
+    if (locked || frozen || tool !== 'select' || (!hasJob && !doc) || e.altKey || e.metaKey) return
     if (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return
     const dir = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, number[]>)[e.key]
     if (!dir) return
     e.preventDefault()
     const step = e.ctrlKey ? prefs.nudgeCtrl : e.shiftKey ? prefs.nudgeShift : prefs.nudgeArrow
+    if (doc) {
+      const o = doc.objects.find((x) => x.id === doc.selected)
+      if (o) { const bb = bbox(o); onMoveObj?.(o.id, clampN(dir[0] * step, -bb.minX, W - bb.maxX), clampN(dir[1] * step, -bb.minY, H - bb.maxY)) }
+      return
+    }
     const next = clamp({ x: off.x + dir[0] * step, y: off.y + dir[1] * step })
     setOff(next)
     onMove(next, true)
@@ -201,6 +217,19 @@ export function Bed(props: Props) {
       return
     }
     if (tool === 'move') { onGoTo(inBed(toBed(e))); return }
+    if ((tool === 'rect' || tool === 'ellipse' || tool === 'line') && !locked && !frozen) {
+      el.setPointerCapture(e.pointerId)
+      const a = snapPoint(toBed(e))
+      setSketch({ kind: tool, a, b: a, square: e.shiftKey })
+      onSelectObj?.(null)
+      return
+    }
+    if (doc && tool === 'select') {
+      const id = hitDoc(doc.objects, toBed(e), Math.max(prefs.clickTolerance, 4) / c.s)
+      onSelectObj?.(id)
+      if (id && !locked && !frozen) { el.setPointerCapture(e.pointerId); setObjDrag({ id, start: toBed(e), d: { x: 0, y: 0 } }) }
+      return
+    }
     if (job?.grid && onPickCell && (tool === 'select' || tool === 'inspect')) {
       const cellHit = hitTest(job, toBed(e), 0)
       if (cellHit?.kind === 'cell') onPickCell(cellHit.index)
@@ -236,6 +265,18 @@ export function Bed(props: Props) {
     const p = toBed(e)
     setCursor(p)
     if (pan) { setCam({ s: c.s, tx: pan.tx + e.clientX - pan.x, ty: pan.ty + e.clientY - pan.y }); return }
+    if (sketch) { setSketch({ ...sketch, b: snapPoint(p), square: e.shiftKey }); return }
+    if (objDrag && doc) {
+      const o = doc.objects.find((x) => x.id === objDrag.id)
+      if (o) {
+        const bb = bbox(o), t = targets(false)
+        let dx = p.x - objDrag.start.x, dy = p.y - objDrag.start.y
+        dx += snapDelta([bb.minX + dx, bb.maxX + dx], gs, gridTol, t.xs, objTol())
+        dy += snapDelta([bb.minY + dy, bb.maxY + dy], gs, gridTol, t.ys, objTol())
+        setObjDrag({ ...objDrag, d: { x: clampN(dx, -bb.minX, W - bb.maxX), y: clampN(dy, -bb.minY, H - bb.maxY) } })
+      }
+      return
+    }
     if (zoneFrom) {
       const q = snapPoint(p)
       onZone({ x: Math.min(zoneFrom.x, q.x), y: Math.min(zoneFrom.y, q.y), w: Math.abs(q.x - zoneFrom.x), h: Math.abs(q.y - zoneFrom.y) })
@@ -251,6 +292,8 @@ export function Bed(props: Props) {
   }
   const up = () => {
     if (pan) { setPan(null); return }
+    if (sketch) { const o = shapeFromDrag(sketch.kind, sketch.a, sketch.b, doc?.op ?? 'cut', sketch.square); setSketch(null); if (o) onDraw?.(o); return }
+    if (objDrag) { const od = objDrag; setObjDrag(null); if (od.d.x || od.d.y) onMoveObj?.(od.id, od.d.x, od.d.y); return }
     if (zoneFrom) { setZoneFrom(null); if (zone && (zone.w < 2 || zone.h < 2)) onZone(null); return }
     if (rs) { const r = rs; setRs(null); if (Math.abs(r.k - 1) > 0.002) onResize(r.k, r.anchor); return }
     if (drag) { const moved = off.x !== drag.from.x || off.y !== drag.from.y; setDrag(null); if (moved) onMove(off, true) }
@@ -260,6 +303,7 @@ export function Bed(props: Props) {
   const k = rs?.k ?? 1
   const jobTf = rs ? `translate(${rs.anchor.x} ${H - rs.anchor.y}) scale(${k}) translate(${-rs.anchor.x} ${-(H - rs.anchor.y)})` : undefined
   const d = (pts: Point[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${(p.x + off.x).toFixed(2)},${(H - p.y - off.y).toFixed(2)}`).join('')
+  const docD = (pts: Point[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)},${(H - p.y).toFixed(2)}`).join('')
   const plain = !view.material
   const mat = cfg.preset
   const dark = !!mat.dark
@@ -297,12 +341,14 @@ export function Bed(props: Props) {
   const done = (n: number, f: number) => Math.floor(Math.min(1, Math.max(0, f)) * n + 1e-9)
   const layers = job?.design?.layers ?? []
   const raster = job?.design?.raster
-  const selected = hasJob && tool === 'select' && !(locked && !burn)
+  const selected = hasJob && !doc && tool === 'select' && !(locked && !burn)
+  const editing = !!doc && !locked && !frozen && !burn // while editing the bed shows the drawing itself, so a drag or a new shape shows at once
+  const sketchObj = sketch ? shapeFromDrag(sketch.kind, sketch.a, sketch.b, doc?.op ?? 'cut', sketch.square, 0) : null
   const jx = (b?.minX ?? 0) + off.x, jy = (b?.minY ?? 0) + off.y
   const jw = ((b?.maxX ?? 0) - (b?.minX ?? 0)) * k, jh = ((b?.maxY ?? 0) - (b?.minY ?? 0)) * k
   const jl = rs ? rs.anchor.x + (jx - rs.anchor.x) * k : jx
   const jb = rs ? rs.anchor.y + (jy - rs.anchor.y) * k : jy
-  const cls = panning ? (pan ? 'grabbing' : 'grab') : tool === 'measure' || tool === 'zone' || tool === 'move' || tool === 'inspect' ? 'cross' : ''
+  const cls = panning ? (pan ? 'grabbing' : 'grab') : tool === 'measure' || tool === 'rect' || tool === 'ellipse' || tool === 'line' || tool === 'zone' || tool === 'move' || tool === 'inspect' ? 'cross' : ''
 
   const cal = view.raw ? null : cfg.config.camera?.calibration // raw: the unadjusted picture, stretched to the bed
   const camStyle = (() => {
@@ -343,7 +389,17 @@ export function Bed(props: Props) {
           {view.grid && <g strokeWidth={1} className="grid">{grid}</g>}
           <rect x={0} y={0} width={W} height={H} fill="none" className="bed-edge" />
 
-          {hasJob && (
+          {editing && (
+            <g className="doc">
+              {doc!.objects.map((o) => {
+                const moved = objDrag?.id === o.id ? translate(o, objDrag.d.x, objDrag.d.y) : o
+                const off = o.op === 'cut' ? job?.ops?.cut.off : job?.ops?.score.off
+                return <path key={o.id} d={docD(docPath(moved))} className={`vec ${o.op}${off ? ' off' : ''}`} />
+              })}
+              {sketchObj && <path d={docD(docPath(sketchObj))} className={`vec ${sketchObj.op} sketch`} />}
+            </g>
+          )}
+          {hasJob && !editing && (
             <g transform={jobTf}>
               <g className={`job ${locked || frozen || tool !== 'select' ? '' : 'movable'}`}>
                 <rect className="hit" x={jx} y={H - jy - (b!.maxY - b!.minY)} width={b!.maxX - b!.minX} height={b!.maxY - b!.minY} />
@@ -414,6 +470,21 @@ export function Bed(props: Props) {
             </g>
           </g>
         )}
+        {editing && doc!.selected && (() => {
+          const o = doc!.objects.find((x) => x.id === doc!.selected)
+          if (!o) return null
+          const bb = bbox(objDrag?.id === o.id ? translate(o, objDrag.d.x, objDrag.d.y) : o)
+          const w = bb.maxX - bb.minX, h = bb.maxY - bb.minY
+          return (
+            <g className="selection">
+              <rect x={sx(bb.minX) - 3} y={sy(bb.maxY) - 3} width={w * c.s + 6} height={h * c.s + 6} className="sel-box" strokeDasharray="4 3" />
+              <g transform={`translate(${sx(bb.minX + w / 2)} ${sy(bb.minY) + 18})`}>
+                <rect x={-44} y={-10} width={88} height={20} rx={4} className="size-tag" />
+                <text textAnchor="middle" y={4} className="size-text">{w.toFixed(1)} × {h.toFixed(1)}</text>
+              </g>
+            </g>
+          )
+        })()}
         {zone && <rect className="zone" x={sx(zone.x)} y={sy(zone.y + zone.h)} width={zone.w * c.s} height={zone.h * c.s} />}
         {tool === 'measure' && meas.length > 0 && (() => {
           const a = meas[0], z = meas[1] ?? cursor
@@ -458,7 +529,7 @@ export function Bed(props: Props) {
         )
       })()}
       {tool === 'inspect' && !picked && job && <div className="bed-empty">Click an object to see its settings</div>}
-      {!job && <div className="bed-empty">Drop an SVG, image or G-code file here</div>}
+      {!job && !(doc && doc.objects.length) && tool !== 'rect' && tool !== 'ellipse' && tool !== 'line' && <div className="bed-empty">Drop an SVG, image or G-code file here</div>}
     </div>
   )
 }

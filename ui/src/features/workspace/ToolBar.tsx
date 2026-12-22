@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { cx, IconArrowBackUp, IconCamera, IconFolderOpen, IconGrid4x4, IconHandStop, IconInfoCircle, IconPointer, IconRuler2, IconSquareDashed, IconTarget, IconUpload, IconWood } from '../../components'
+import { cx, IconArrowBackUp, IconCamera, IconFolderOpen, IconGrid4x4, IconHandStop, IconInfoCircle, IconLine, IconOval, IconRectangle, IconPointer, IconRuler2, IconSquareDashed, IconTarget, IconUpload, IconWood } from '../../components'
 
-export type Tool = 'select' | 'pan' | 'measure' | 'zone' | 'move' | 'inspect'
+export type Tool = 'select' | 'pan' | 'measure' | 'zone' | 'move' | 'inspect' | 'rect' | 'ellipse' | 'line'
 
 type Props = {
   tool: Tool; onTool: (t: Tool) => void
@@ -10,6 +10,8 @@ type Props = {
   grid: boolean; onGrid: () => void
   onOpen: () => void
   onDrawings: () => void
+  /** Drawing is off while the bed is checked or burning. */
+  drawLocked: boolean
   canUndo: boolean; onUndo: () => void
 }
 
@@ -24,6 +26,11 @@ export function ToolBar(p: Props) {
       { id: 'measure', tip: 'Measure', key: 'M', icon: <IconRuler2 size={20} />, on: p.tool === 'measure', run: () => p.onTool('measure') },
       { id: 'inspect', tip: 'Inspect an object', key: 'I', icon: <IconInfoCircle size={20} />, on: p.tool === 'inspect', run: () => p.onTool('inspect') },
       { id: 'zone', tip: 'Frame an area', key: 'Z', icon: <IconSquareDashed size={20} />, on: p.tool === 'zone', run: () => p.onTool('zone') },
+    ],
+    [
+      { id: 'rect', tip: 'Draw a rectangle', key: 'R', icon: <IconRectangle size={20} />, on: p.tool === 'rect', disabled: p.drawLocked, run: () => p.onTool('rect') },
+      { id: 'ellipse', tip: 'Draw an ellipse', key: 'E', icon: <IconOval size={20} />, on: p.tool === 'ellipse', disabled: p.drawLocked, run: () => p.onTool('ellipse') },
+      { id: 'line', tip: 'Draw a line', key: 'L', icon: <IconLine size={20} />, on: p.tool === 'line', disabled: p.drawLocked, run: () => p.onTool('line') },
     ],
     [
       { id: 'laser', tip: 'Move laser: click the bed to send the head there', key: 'J', icon: <IconTarget size={20} />, on: p.tool === 'move', run: () => p.onTool('move') },

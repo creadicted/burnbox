@@ -2,6 +2,7 @@ import { reconnectLaser } from '../../lib/reconnect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type ConfigResponse, type Design, type Job, type MachineState, type Op, type Point, type Zone } from '../../lib/api'
 import { imageToDesign, loadImage, looksRed, parseSvg, svgToDesign, type ImageSettings } from '../../lib/importers'
+import { fromDesign, toDesign, toSvg, translate as moveObject, type Doc, type DocObject, type DocOp } from '../../lib/doc'
 import { burnInfo } from '../../lib/progress'
 import { useScheme } from '../../lib/scheme'
 import { Banner, Button, IconArrowsMove, IconCamera, IconMaximize, IconTarget, Toast } from '../../components'
@@ -11,6 +12,7 @@ import { DrawingsSheet } from '../drawings/DrawingsSheet'
 import { MachineSheet } from '../machine/MachineSheet'
 import { SettingsGuide, type GuideTab } from '../guide/SettingsGuide'
 import { Bed, type BedView } from './Bed'
+import { DrawBar } from './DrawBar'
 import { ImportDialog, type Pending } from './ImportDialog'
 import { GridPanel } from './GridPanel'
 import { Inspector, type Tab } from './Inspector'
@@ -59,10 +61,16 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const [zoom, setZoom] = useState(100)
   const [camFallback, setCamFallback] = useState<string | null>(null) // why the calibrated camera picture is not calibrated
   const [fitKey, setFitKey] = useState(0)
+  const [doc, setDoc] = useState<Doc | null>(null) // the drawing being edited: set once a shape is drawn or an imported SVG is edited
+  const [docSel, setDocSel] = useState<string | null>(null)
+  const [docHist, setDocHist] = useState<Doc[]>([])
+  const [drawOp, setDrawOp] = useState<DocOp>('cut')
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const full = useRef<Design | null>(null) // the last design uploaded, with raster data
   const image = useRef<ImageImport | null>(null) // what a raster job was made from, to rescale it
   const source = useRef<{ name: string; text: string } | null>(null) // the SVG the job was made from, to save it as a drawing
+  const savedId = useRef<string | null>(null) // the stored drawing the bed was opened from or last saved to
+  const upload = useRef<Promise<unknown>>(Promise.resolve()) // drawing changes reach the server one after the other
   const input = useRef<HTMLInputElement>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -117,14 +125,57 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
 
   // ---- job editing ----
   const pushHistory = (e: HistoryEntry) => setHistory((h) => [...h.slice(-29), e])
-  const canResize = !!job && job.source === 'design' && (!job.design?.raster || !!image.current)
+  const canResize = !doc && !!job && job.source === 'design' && (!job.design?.raster || !!image.current)
 
   const moveJob = (p: Point, record = true) => act(async () => {
+    if (doc) { editDoc({ ...doc, objects: doc.objects.map((o) => moveObject(o, p.x, p.y)) }); return } // a drawing keeps its shapes at their bed positions
     const before = job?.offset
     const j = await api.setOffset(p)
     if (record && before) pushHistory({ offset: before })
     setJob(j)
   })
+
+  // ---- drawing ----
+  // The server burns what the shapes make; the bed shows the shapes themselves.
+  const syncDoc = (d: Doc) => {
+    upload.current = upload.current.then(() => act(async () => {
+      if (!d.objects.length) { await api.clearJob(); setJob(null); return }
+      let j = await api.uploadDesign(toDesign(d))
+      if (j.offset.x || j.offset.y) j = await api.setOffset({ x: 0, y: 0 })
+      setJob(j)
+    }))
+  }
+  const editDoc = (next: Doc, before: Doc | null = doc) => {
+    if (before) setDocHist((h) => [...h.slice(-49), before])
+    setDoc(next); syncDoc(next)
+  }
+  /** The drawing to add to: the current one, a new one on an empty bed, or one made from the imported SVG on the bed. */
+  const startDoc = (): Doc | null => {
+    if (doc) return doc
+    if (!job) return { name: 'Drawing', objects: [] }
+    const d = full.current ?? job.design
+    if (job.source === 'design' && d && !d.raster) return fromDesign(d, job.offset)
+    notify('Drawing needs an empty bed or an SVG. Remove this file first.', true)
+    return null
+  }
+  const drawShape = (o: DocObject) => {
+    const d = startDoc()
+    if (!d) return
+    if (!doc) { setHistory([]); full.current = null; image.current = null; resetPreview(); source.current = null; setZone(null); dismiss(); setUserStep('place') } // the drawing takes over from the file, like opening one
+    editDoc({ ...d, objects: [...d.objects, o] }, d) // undo goes back to d, an empty drawing or the imported shapes
+    setDocSel(o.id)
+  }
+  const moveObj = (id: string, dx: number, dy: number) => doc && editDoc({ ...doc, objects: doc.objects.map((o) => (o.id === id ? moveObject(o, dx, dy) : o)) })
+  const deleteSel = () => {
+    if (!doc || !docSel) return
+    editDoc({ ...doc, objects: doc.objects.filter((o) => o.id !== docSel) }); setDocSel(null)
+  }
+  const setShapeOp = (op: DocOp) => {
+    setDrawOp(op)
+    if (doc && docSel && tool === 'select') editDoc({ ...doc, objects: doc.objects.map((o) => (o.id === docSel ? { ...o, op } : o)) })
+  }
+  const resetDoc = () => { setDoc(null); setDocSel(null); setDocHist([]) }
+  const selObj = doc?.objects.find((o) => o.id === docSel)
 
   const resetPreview = () => { setPreview(null); localStorage.removeItem('burnbox.preview') }
   const keepPreview = (p: string) => { setPreview(p); try { localStorage.setItem('burnbox.preview', p) } catch { /* too big to keep */ } }
@@ -163,6 +214,11 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   }
 
   const undo = () => act(async () => {
+    if (doc && docHist.length && !running && !frozen) {
+      const prev = docHist[docHist.length - 1]
+      setDocHist((h) => h.slice(0, -1)); setDoc(prev); setDocSel(null); syncDoc(prev)
+      return
+    }
     const e = history[history.length - 1]
     if (!e || !job || running || frozen) return
     setHistory((h) => h.slice(0, -1))
@@ -179,7 +235,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
 
   const clearJob = () => act(async () => {
     await api.clearJob()
-    setJob(null); setGridPick(null); setZone(null); setHistory([]); full.current = null; image.current = null; source.current = null
+    setJob(null); setGridPick(null); setZone(null); setHistory([]); full.current = null; image.current = null; source.current = null; savedId.current = null; resetDoc()
     resetPreview(); dismiss(); setUserStep('place')
   })
 
@@ -200,14 +256,14 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
       }
     } catch (e) { notify((e as Error).message, true) }
   }
-  const openSvg = (name: string, text: string) => {
+  const openSvg = (name: string, text: string, drawingId?: string) => {
     const svg = parseSvg(name, text)
     const ops: Record<string, 'cut' | 'engrave' | 'skip'> = {}
     for (const c of svg.colors) ops[c] = looksRed(c) ? 'cut' : 'engrave'
-    setPending({ kind: 'svg', svg, text, ops })
+    setPending({ kind: 'svg', svg, text, drawingId, ops })
   }
   const afterLoad = (d: Design | null, imp: ImageImport | null = null) => {
-    full.current = d; image.current = imp; source.current = null; setHistory([]); setZone(null); dismiss(); setTab('job'); setUserStep('place')
+    full.current = d; image.current = imp; source.current = null; savedId.current = null; resetDoc(); setHistory([]); setZone(null); dismiss(); setTab('job'); setUserStep('place')
   }
   const loadPending = async () => {
     if (!pending) return
@@ -216,7 +272,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
         const d = svgToDesign(pending.svg, pending.ops)
         setJob(await api.uploadDesign(d))
         resetPreview(); afterLoad(d)
-        source.current = { name: pending.svg.name, text: pending.text }
+        source.current = { name: pending.svg.name, text: pending.text }; savedId.current = pending.drawingId ?? null
       } else {
         const opts: ImageSettings = { widthMM: pending.widthMM, invert: pending.invert, threshold: pending.threshold, dither: pending.dither }
         const r = imageToDesign(pending.file.name, pending.img, opts, cfg.preset.lineInterval)
@@ -262,7 +318,7 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   const openGuide = (t: GuideTab = 'basics', setting?: string) => { setGuideTab(t); setGuideSetting(setting); setSheet('guide'); setMatOpen(false) }
 
   const goStep = (s: Step) => { if (running) return; if (result) dismiss(); setUserStep(s) }
-  const chooseTool = (t: Tool) => { setTool(t); if (t === 'move') setTab('laser') }
+  const chooseTool = (t: Tool) => { setTool(t); if (t !== 'select') setDocSel(null); if (t === 'move') setTab('laser') }
   const goTo = (p: Point) => {
     if (!laser.canMove) { notify(!machine.connected ? 'The laser is offline.' : laser.needHome ? 'Home the laser first: its position is unknown.' : 'The laser is busy or in alarm.', true); return }
     laser.goTo(p)
@@ -273,17 +329,19 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
   keys.current = (e) => {
     if (e.key === 'Escape') {
       if (running || machine.firing) { e.preventDefault(); stop() } else if (matOpen) setMatOpen(false)
+      else setDocSel(null)
       return
     }
     const t = e.target as HTMLElement | null
     if (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return
     if (e.metaKey || e.altKey) return
+    if ((e.key === 'Delete' || e.key === 'Backspace') && doc && docSel && !running && !frozen && !sheet && !pending) { e.preventDefault(); deleteSel(); return }
     if ((e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return }
     if (e.ctrlKey || sheet || pending) return
     const k = e.key.toLowerCase()
     const map: Record<string, () => void> = {
       v: () => chooseTool('select'), h: () => chooseTool('pan'), m: () => chooseTool('measure'), z: () => chooseTool('zone'), i: () => chooseTool('inspect'),
-      j: () => chooseTool('move'), w: () => setView({ material: !view.material }), g: () => setView({ grid: !view.grid }),
+      j: () => chooseTool('move'), r: () => chooseTool('rect'), e: () => chooseTool('ellipse'), l: () => chooseTool('line'), w: () => setView({ material: !view.material }), g: () => setView({ grid: !view.grid }),
       o: () => input.current?.click(), d: () => setSheet('drawings'),
       c: () => { if (cameraSrc) setView({ camera: !view.camera }) },
     }
@@ -316,13 +374,17 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
         <section className="stage">
           <Bed cfg={cfg} job={job} preview={preview} machine={machine} pickedCell={square ? gridPick : null} onPickCell={setGridPick} locked={running} frozen={frozen} tool={tool} view={view}
             burn={burnFrac !== null ? info.burn : null} zone={zone} onZone={setZone} canResize={canResize}
+            doc={doc ? { objects: doc.objects, selected: docSel, op: drawOp } : undefined} onSelectObj={setDocSel} onDraw={drawShape} onMoveObj={moveObj}
             fitKey={fitKey} onZoom={setZoom} onGoTo={goTo} cameraSrc={cameraSrc} camFallback={camFallback} onCamFallback={setCamFallback}
             onMove={(p) => moveJob(p)} onResize={resizeJob} onFile={openFile} />
           <ToolBar tool={tool} onTool={chooseTool}
             camera={view.camera} cameraAvailable={!!cameraSrc} onCamera={() => setView({ camera: !view.camera })}
             material={view.material} onMaterial={() => setView({ material: !view.material })}
             grid={view.grid} onGrid={() => setView({ grid: !view.grid })}
-            onOpen={() => input.current?.click()} onDrawings={() => setSheet('drawings')} canUndo={history.length > 0 && !running && !frozen} onUndo={undo} />
+            onOpen={() => input.current?.click()} onDrawings={() => setSheet('drawings')} drawLocked={running || frozen} canUndo={(history.length > 0 || docHist.length > 0) && !running && !frozen} onUndo={undo} />
+          {!frozen && !running && (['rect', 'ellipse', 'line'].includes(tool) || !!selObj) && (
+            <DrawBar op={selObj && tool === 'select' ? selObj.op : drawOp} onOp={setShapeOp} canDelete={!!selObj} onDelete={deleteSel} />
+          )}
           <div className="zoom">
             <span className="chip static mono" title="Zoom (mouse wheel)">{zoom} %</span>
             <button type="button" className="chip" onClick={() => setFitKey((k) => k + 1)}><IconMaximize size={14} />Fit bed</button>
@@ -372,8 +434,12 @@ export function Workspace({ cfg, machine, onCfg }: Props) {
           onSettings={(k) => { setSettingsTab(k); setSheet('settings') }} onCalibrate={() => setSheet('calibrate')} onNotify={notify} />
       )}
       {sheet === 'drawings' && (
-        <DrawingsSheet current={source.current} onClose={() => setSheet(null)} onNotify={notify}
-          onOpen={(name, text) => { setSheet(null); act(async () => openSvg(name, text)) }} />
+        <DrawingsSheet current={(() => {
+            const text = doc ? toSvg(doc) : source.current?.text
+            return text ? { name: doc?.name ?? source.current!.name, text, id: savedId.current ?? undefined } : null
+          })()} onClose={() => setSheet(null)} onNotify={notify}
+          onSaved={(d) => { savedId.current = d.id }}
+          onOpen={(name, text, id) => { setSheet(null); act(async () => openSvg(name, text, id)) }} />
       )}
       {sheet === 'material' && (
         <MaterialSheet cfg={cfg} initial={editMat} running={running} onClose={() => setSheet(null)} onSaved={onCfg} onNotify={notify} />

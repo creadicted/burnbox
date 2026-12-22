@@ -4,10 +4,8 @@ Follow-ups from the 0.1.0 redesign (handoff in `ref/`). Each task says what is m
 
 ## Open
 
-### Draw and edit on the bed
-Drawings (0.5.0) are stored and opened, but not edited: the bed only moves and scales the placed SVG, and *Save current* stores the original file. Plan in `~/.claude/plans/add-a-support-for-staged-thimble.md`, phase 2.
-- Draft: an editable document model (`ui/src/lib/doc.ts`: rect, ellipse, line, polyline, text in mm, stroke colour = operation) drawn by the Bed, tools R/E/P/T, select with handles and undo, saved back with `PUT /api/drawings/{id}` plus a dirty flag. Clipper (WASM) for offset and boolean operations later.
-
+### Drawing tools: what is still missing
+Rectangle, ellipse and line (0.6.0) are in. Still to do from the plan: text (the single-line font in `internal/gcode/strokefont.go` suits engraving), a free-form pen / polyline, resize and rotate handles and numeric X/Y/W/H for the selected shape, marquee and multi-select, duplicate, a dirty flag, and Clipper (WASM) for offset and boolean operations. Raster images and G-code cannot be mixed into a drawing; drawing needs an empty bed or an SVG.
 ### Burn progress is approximate
 The percent is `acked / total` G-code lines and the engrave/cut split and the "pass N of M" text come from estimated phase weights (`ui/src/lib/progress.ts`). Long slow cuts have few lines, so the percent can jump. The char overlay also assumes paths finish in the order the server sends them.
 - Draft: add `Analysis.Timeline` (cumulative seconds at ~256 line checkpoints) and phase boundaries (line index per phase and pass) from `gcode.Generate`, and drive percent, time left, bar segments and the overlay from them.
